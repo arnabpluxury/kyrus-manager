@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, setCached } from "../lib/cache";
+import { useExeIcons } from "../lib/exeIcons";
 import { formatBytes } from "../lib/format";
 import type { ProcessInfo } from "../types";
 import { Button } from "../components/Button";
@@ -63,6 +64,9 @@ export default function ProcessesView({ notify }: Props) {
     });
     return rows;
   }, [list, deferredQuery, sort]);
+
+  const visibleRows = useMemo(() => filtered.slice(0, 400), [filtered]);
+  const exeIcons = useExeIcons(useMemo(() => visibleRows.slice(0, 120).map((p) => p.path), [visibleRows]));
 
   const toggle = (pid: number) => {
     setSelected((prev) => {
@@ -183,7 +187,9 @@ export default function ProcessesView({ notify }: Props) {
               </tr>
             </thead>
             <tbody>
-              {filtered.slice(0, 400).map((p) => (
+              {visibleRows.map((p) => {
+                const iconUrl = p.path ? exeIcons[p.path] : undefined;
+                return (
                 <tr key={p.pid} className={selected.has(p.pid) ? "selected" : ""}>
                   <td>
                     <input
@@ -193,7 +199,16 @@ export default function ProcessesView({ notify }: Props) {
                       onChange={() => toggle(p.pid)}
                     />
                   </td>
-                  <td style={{ fontWeight: 500 }}>{p.name}</td>
+                  <td style={{ fontWeight: 500 }}>
+                    <div className="ca-proc-name-cell">
+                      {iconUrl ? (
+                        <img className="ca-proc-icon" src={iconUrl} alt="" />
+                      ) : (
+                        <span className="ca-proc-icon fallback">{p.name.slice(0, 1).toUpperCase()}</span>
+                      )}
+                      <span>{p.name}</span>
+                    </div>
+                  </td>
                   <td className="mono">{p.pid}</td>
                   <td className="mono" style={{ color: p.cpuUsage >= 15 ? "var(--ca-warn)" : undefined }}>
                     {p.cpuUsage.toFixed(1)}%
@@ -239,7 +254,8 @@ export default function ProcessesView({ notify }: Props) {
                     </select>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {!filtered.length && <div className="empty">No processes match this search.</div>}

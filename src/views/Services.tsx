@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
+import { extractExePath, useExeIcons } from "../lib/exeIcons";
 import type { ServiceInfo } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -50,6 +51,15 @@ export default function ServicesView({ notify }: Props) {
       );
     });
   }, [list, deferredQuery, statusFilter]);
+
+  const fallbackPaths = useMemo(
+    () =>
+      filtered
+        .slice(0, 120)
+        .map((s) => (!s.iconBase64 ? extractExePath(s.binaryPath) : null)),
+    [filtered],
+  );
+  const exeIcons = useExeIcons(fallbackPaths);
 
   const act = async (
     name: string,
@@ -113,12 +123,15 @@ export default function ServicesView({ notify }: Props) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((s) => (
+              {filtered.map((s) => {
+                const ep = !s.iconBase64 ? extractExePath(s.binaryPath) : null;
+                const iconSrc = s.iconBase64 || (ep ? exeIcons[ep] : undefined);
+                return (
                 <tr key={s.name}>
                   <td>
                     <div className="app-row">
-                      {s.iconBase64 ? (
-                        <img className="app-icon" src={s.iconBase64} alt="" />
+                      {iconSrc ? (
+                        <img className="app-icon" src={iconSrc} alt="" />
                       ) : (
                         <div className="app-icon fallback">{(s.displayName || s.name).slice(0, 1)}</div>
                       )}
@@ -168,7 +181,8 @@ export default function ServicesView({ notify }: Props) {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {!filtered.length && !loading && <div className="empty">No services matched this filter.</div>}

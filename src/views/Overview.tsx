@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
+import { useExeIcons } from "../lib/exeIcons";
 import { formatBytes, formatPercent, formatRate, formatUptime } from "../lib/format";
 import { useTelemetry, windowSamples } from "../lib/telemetry";
 import type { DriveInfo, FirewallProfile, GpuInfo, NvidiaGpu, PowerPlan, ViewId } from "../types";
@@ -58,6 +59,9 @@ export default function OverviewView({ onNavigate, notify }: Props) {
   useEffect(() => {
     loadExtras();
   }, [loadExtras]);
+
+  const topSlice = useMemo(() => topProcesses.slice(0, 6), [topProcesses]);
+  const procIcons = useExeIcons(useMemo(() => topSlice.map((p) => p.path), [topSlice]));
 
   const samples = windowSamples(history, 60, paused);
   const memPct = perf && perf.memoryTotal > 0 ? (perf.memoryUsed / perf.memoryTotal) * 100 : 0;
@@ -292,24 +296,34 @@ export default function OverviewView({ onNavigate, notify }: Props) {
               </button>
             </div>
             <div className="ca-rail-list">
-              {topProcesses.slice(0, 6).map((p) => (
+              {topSlice.map((p) => {
+                const iconUrl = p.path ? procIcons[p.path] : undefined;
+                return (
                 <button
                   key={p.pid}
                   type="button"
                   className="ca-rail-row"
                   onClick={() => onNavigate("processes")}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div className="ca-rail-row-title">{p.name}</div>
-                    <div className="ca-rail-row-sub mono">
-                      PID {p.pid} · {formatBytes(p.memoryBytes)}
+                  <div className="ca-rail-row-left">
+                    {iconUrl ? (
+                      <img className="ca-proc-icon" src={iconUrl} alt="" />
+                    ) : (
+                      <span className="ca-proc-icon fallback">{p.name.slice(0, 1).toUpperCase()}</span>
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div className="ca-rail-row-title">{p.name}</div>
+                      <div className="ca-rail-row-sub mono">
+                        PID {p.pid} · {formatBytes(p.memoryBytes)}
+                      </div>
                     </div>
                   </div>
                   <span className="mono" style={{ color: p.cpuUsage >= 20 ? "var(--ca-warn)" : "var(--ca-ok)" }}>
                     {p.cpuUsage.toFixed(1)}%
                   </span>
                 </button>
-              ))}
+                );
+              })}
               {topProcesses.length === 0 && (
                 <div className="empty" style={{ padding: "18px 8px" }}>
                   Waiting for process telemetry

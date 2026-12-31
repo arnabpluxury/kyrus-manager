@@ -377,6 +377,62 @@ export type MainboardSpec = {
   smbiosVersion: string;
 };
 
+export type CpuSiliconDetails = {
+  codename: string;
+  processNm: string;
+  maxTdpW?: number | null;
+  family: number;
+  model: number;
+  stepping: number;
+  extFamily: number;
+  extModel: number;
+  microcode: string;
+  busSpeedMhz: number;
+  multiplier: string;
+  l1DataDesc: string;
+  l1InstDesc: string;
+  l2Desc: string;
+  l3Desc: string;
+  allInstructions: string[];
+};
+
+export type GpuZDeepSpec = {
+  name: string;
+  vendor: string;
+  gpuCode: string;
+  processNm: string;
+  dieSizeMm2: string;
+  transistors: string;
+  releaseDate: string;
+  biosVersion: string;
+  deviceId: string;
+  busLocation: string;
+  pcieInterface: string;
+  ropsTmus: string;
+  shaders: string;
+  directxSupport: string;
+  pixelFillrate: string;
+  textureFillrate: string;
+  memoryType: string;
+  memorySizeMb: number;
+  busWidth: string;
+  bandwidthGbps: string;
+  driverVersion: string;
+  driverDate: string;
+  gpuClockMhz?: number | null;
+  boostClockMhz?: number | null;
+  memClockMhz?: number | null;
+  powerLimitW?: number | null;
+  powerMinW?: number | null;
+  powerMaxW?: number | null;
+  tempLimitC?: number | null;
+  memCtrlLoadPct?: number | null;
+  videoEngineLoadPct?: number | null;
+  resizableBar: string;
+  capabilities: string[];
+  upscalerSupport: string[];
+};
+
 export type RamStick = {
   slot: string;
   bank: string;
@@ -388,6 +444,7 @@ export type RamStick = {
   memoryType: string;
   formFactor: string;
   voltageMv?: number | null;
+  serialNumber?: string;
 };
 
 export type DiskHealthInfo = {
@@ -428,8 +485,11 @@ export type DisplaySpec = {
 
 export type HardwareSuite = {
   cpu: CpuZSpec;
+  cpuSilicon?: CpuSiliconDetails;
+  gpuz?: GpuZDeepSpec;
   mainboard: MainboardSpec;
   ramSticks: RamStick[];
+  ramChannelMode?: string;
   totalRamBytes: number;
   ramSlotsTotal: number;
   disks: DiskHealthInfo[];
@@ -526,13 +586,26 @@ export type StressStatus = {
 };
 
 export type NativeGpuBenchConfig = {
-  scene: "furmark-donut" | "furmark-knot" | "raymarch-cathedral" | "geometry-storm";
+  scene:
+    | "vice-neon-city"
+    | "alpine-sunlit-valley"
+    | "rt-chrome-gallery"
+    | "furmark-donut"
+    | "furmark-knot"
+    | "geometry-storm";
   width: number;
   height: number;
   fullscreen: boolean;
   durationSec: number | null;
   api: "auto" | "dx12" | "vulkan";
   thermalCutoffC: number;
+  textureQuality?: number;
+  meshQuality?: number;
+  rayTracing?: number;
+  rayReconstruction?: boolean;
+  volumetrics?: number;
+  reflections?: number;
+  upscalerPreset?: "native" | "quality" | "balanced" | "performance" | "ultra-perf";
   furShells?: number;
 };
 
@@ -544,6 +617,8 @@ export type NativeGpuBenchTick = {
   presentMode: string;
   width: number;
   height: number;
+  renderWidth?: number;
+  renderHeight?: number;
   fullscreen: boolean;
   fps: number;
   avgFps: number;
@@ -568,6 +643,27 @@ export type NativeGpuBenchTick = {
   vramTotalMb?: number | null;
   fanPct?: number | null;
   thermalCutoffTripped: boolean;
+};
+
+export type LocalLlmEndpoint = {
+  runtime: string;
+  baseUrl: string;
+  models: string[];
+};
+
+export type LlmBenchResult = {
+  mode: string;
+  modelName: string;
+  modelSizeMb: number;
+  promptEvalTps: number;
+  decodeTps: number;
+  ttftMs: number;
+  agentTurnMs: number;
+  weightBandwidthGbps: number;
+  tokensGenerated: number;
+  score: number;
+  autoDeleted: boolean;
+  elapsedMs: number;
 };
 
 export type PingResult = {

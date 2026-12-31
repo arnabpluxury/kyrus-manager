@@ -20,6 +20,8 @@ import type {
   JobInfo,
   LargeFile,
   ListeningPort,
+  LlmBenchResult,
+  LocalLlmEndpoint,
   NativeGpuBenchConfig,
   NativeGpuBenchTick,
   NetworkAdapter,
@@ -167,4 +169,10 @@ export const api = {
   batteryHealth: () => invoke<BatteryHealth>("get_battery_health"),
   runNativeGpuBenchmark: (config: NativeGpuBenchConfig) =>
     invoke<NativeGpuBenchTick>("run_native_gpu_benchmark", { config }),
+  exeIcons: (paths: string[]) => invoke<Record<string, string>>("get_exe_icons", { paths }),
+  detectLocalLlmRuntimes: () => invoke<LocalLlmEndpoint[]>("detect_local_llm_runtimes"),
+  runOllamaBenchmark: (model: string) => invoke<LlmBenchResult>("run_ollama_benchmark", { model }),
+  runOptinGgufBenchmark: (tier: "fast" | "standard", autoDelete: boolean) =>
+    invoke<LlmBenchResult>("run_optin_gguf_benchmark", { tier, autoDelete }),
+  deleteCachedLlmModels: () => invoke<string>("delete_cached_llm_models"),
 };

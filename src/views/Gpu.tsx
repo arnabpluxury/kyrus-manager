@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
-import type { GpuInfo, NvidiaGpu, ViewId } from "../types";
+import type { GpuInfo, HardwareSuite, NvidiaGpu, ViewId } from "../types";
 import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Callout";
@@ -20,17 +20,20 @@ export default function GpuView({ notify, onNavigate }: Props) {
   const [nvidia, setNvidia] = useState<{ available: boolean; gpus: NvidiaGpu[] } | null>(
     () => getCached("nvidiaSnap") ?? null,
   );
+  const [suite, setSuite] = useState<HardwareSuite | null>(() => getCached("hardware-suite") ?? null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const t0 = performance.now();
     try {
-      const [gRes, nRes] = await Promise.all([
+      const [gRes, nRes, sRes] = await Promise.all([
         timedFetch("gpus", () => api.gpus()),
         timedFetch("nvidiaSnap", () => api.nvidia()),
+        timedFetch("hardware-suite", () => api.hardwareSuite(false)).catch(() => null),
       ]);
       setGpus(gRes.data);
       setNvidia(nRes.data);
+      if (sRes) setSuite(sRes.data);
       setLatencyMs(Math.max(0.1, performance.now() - t0));
     } catch (e) {
       notify(String(e));
@@ -48,6 +51,7 @@ export default function GpuView({ notify, onNavigate }: Props) {
   const primaryGpu =
     gpus.find((g) => g.vendor === "NVIDIA" || g.vendor === "AMD") ?? gpus[0];
   const liveNv = nvidia?.gpus[0];
+  const gpuz = suite?.gpuz;
   const hotTemp = liveNv?.temperature ? Number(liveNv.temperature) : null;
 
   return (
@@ -117,6 +121,124 @@ export default function GpuView({ notify, onNavigate }: Props) {
         ))}
         {!gpus.length && <div className="empty">No GPUs reported.</div>}
       </div>
+
+      {gpuz && (
+        <div className="split">
+          <Panel
+            title="GPU-Z Silicon & Hardware Specifications"
+            extra={<Chip tone="safe">{gpuz.gpuCode !== "-" ? `${gpuz.gpuCode} · ${gpuz.processNm}` : gpuz.vendor}</Chip>}
+          >
+            <div className="ca-spec-grid">
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">GPU Die / Process</span>
+                <span className="ca-spec-v mono">{gpuz.gpuCode} · {gpuz.processNm}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Die Size / Transistors</span>
+                <span className="ca-spec-v mono">{gpuz.dieSizeMm2} · {gpuz.transistors}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">VBIOS Version</span>
+                <span className="ca-spec-v mono">{gpuz.biosVersion}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Release Date</span>
+                <span className="ca-spec-v">{gpuz.releaseDate}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Device ID</span>
+                <span className="ca-spec-v mono">{gpuz.deviceId}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Bus Interface</span>
+                <span className="ca-spec-v mono">{gpuz.pcieInterface}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">ROPs / TMUs</span>
+                <span className="ca-spec-v mono">{gpuz.ropsTmus}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Unified Shaders</span>
+                <span className="ca-spec-v mono">{gpuz.shaders}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Pixel / Texture Fillrate</span>
+                <span className="ca-spec-v mono">{gpuz.pixelFillrate} / {gpuz.textureFillrate}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Memory Type & Bus</span>
+                <span className="ca-spec-v mono">{gpuz.memoryType} · {gpuz.busWidth}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Memory Bandwidth</span>
+                <span className="ca-spec-v mono">{gpuz.bandwidthGbps}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">DirectX Support</span>
+                <span className="ca-spec-v mono">{gpuz.directxSupport}</span>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel
+            title="Clocks, Power Limits & Capabilities"
+            extra={<Chip>{gpuz.busLocation !== "-" ? gpuz.busLocation : gpuz.driverDate}</Chip>}
+          >
+            <div className="ca-spec-grid">
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">GPU / Boost Clock</span>
+                <span className="ca-spec-v mono">
+                  {gpuz.gpuClockMhz ? `${gpuz.gpuClockMhz} MHz` : "-"} / {gpuz.boostClockMhz ? `${gpuz.boostClockMhz} MHz` : "-"}
+                </span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Memory Clock</span>
+                <span className="ca-spec-v mono">{gpuz.memClockMhz ? `${gpuz.memClockMhz} MHz` : "-"}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Power Limit (Min / Default / Max)</span>
+                <span className="ca-spec-v mono">
+                  {gpuz.powerMinW != null ? `${gpuz.powerMinW.toFixed(0)}W` : "-"} /{" "}
+                  {gpuz.powerLimitW != null ? `${gpuz.powerLimitW.toFixed(0)}W` : "-"} /{" "}
+                  {gpuz.powerMaxW != null ? `${gpuz.powerMaxW.toFixed(0)}W` : "-"}
+                </span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Temperature Target / ReBAR</span>
+                <span className="ca-spec-v mono">
+                  {gpuz.tempLimitC != null ? `${gpuz.tempLimitC}°C` : "-"} · {gpuz.resizableBar}
+                </span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Mem Controller Load</span>
+                <span className="ca-spec-v mono">{gpuz.memCtrlLoadPct != null ? `${gpuz.memCtrlLoadPct}%` : "-"}</span>
+              </div>
+              <div className="ca-spec-cell">
+                <span className="ca-spec-k">Video Engine Load</span>
+                <span className="ca-spec-v mono">{gpuz.videoEngineLoadPct != null ? `${gpuz.videoEngineLoadPct}%` : "-"}</span>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 14 }}>
+              <div className="kicker" style={{ marginBottom: 8 }}>Computing & Graphics APIs</div>
+              <div className="toolbar" style={{ gap: 6, flexWrap: "wrap" }}>
+                {gpuz.capabilities.map((cap) => (
+                  <Chip key={cap} tone="safe">{cap}</Chip>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <div className="kicker" style={{ marginBottom: 8 }}>Upscaler, Ray Reconstruction & Frame Gen Check</div>
+              <div className="toolbar" style={{ gap: 6, flexWrap: "wrap" }}>
+                {gpuz.upscalerSupport.map((u) => (
+                  <Chip key={u} tone={u.includes("Unsupported") ? "neutral" : "safe"}>{u}</Chip>
+                ))}
+              </div>
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {nvidia?.available && (
         <Panel title="Live GPU sensors (NVML)">

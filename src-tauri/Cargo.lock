@@ -2333,8 +2333,9 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kyrus-manager"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
+ "ab_glyph",
  "anyhow",
  "base64 0.22.1",
  "bytemuck",

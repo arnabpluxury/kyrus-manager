@@ -1,6 +1,6 @@
 [package]
 name = "kyrus-manager"
-version = "0.6.0"
+version = "0.7.0"
 description = "Kyrus Manager — Windows storage, process, and system control center"
 authors = ["Kyrus"]
 edition = "2021"
@@ -32,6 +32,7 @@ anyhow = "1"
 open = "5"
 wgpu = "25"
 winit = "0.30"
+ab_glyph = "0.2"
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
 

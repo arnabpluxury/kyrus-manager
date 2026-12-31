@@ -224,6 +224,30 @@ pub(crate) fn extract_icon_base64_pub(_path: &str) -> Option<String> {
     None
 }
 
+/// Fast parallel cached batch icon extractor for Processes, Startup, Services, and Overview rows.
+pub fn get_exe_icons_batch(paths: Vec<String>) -> HashMap<String, String> {
+    let mut unique: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for raw in paths {
+        let trimmed = raw.trim().trim_matches('"').to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = trimmed.to_lowercase();
+        if seen.insert(key) {
+            unique.push(trimmed);
+        }
+    }
+
+    unique
+        .into_par_iter()
+        .filter_map(|p| {
+            let icon = extract_icon_base64_pub(&p)?;
+            Some((p, icon))
+        })
+        .collect()
+}
+
 #[cfg(windows)]
 fn extract_icon_index_cached(path: &str, index: i32) -> Option<String> {
     let key = format!("{path}#{index}");

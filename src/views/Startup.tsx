@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
+import { extractExePath, useExeIcons } from "../lib/exeIcons";
 import type { StartupItem } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -32,6 +33,9 @@ export default function StartupView({ notify }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const exePaths = useMemo(() => items.map((i) => extractExePath(i.command)), [items]);
+  const exeIcons = useExeIcons(exePaths);
 
   const disable = async (item: StartupItem) => {
     const ok = await ask({
@@ -70,9 +74,21 @@ export default function StartupView({ notify }: Props) {
               </tr>
             </thead>
             <tbody>
-              {items.map((i) => (
+              {items.map((i, idx) => {
+                const ep = exePaths[idx];
+                const iconUrl = ep ? exeIcons[ep] : undefined;
+                return (
                 <tr key={`${i.location}:${i.name}`}>
-                  <td style={{ fontWeight: 500 }}>{i.name}</td>
+                  <td style={{ fontWeight: 500 }}>
+                    <div className="ca-proc-name-cell">
+                      {iconUrl ? (
+                        <img className="ca-proc-icon" src={iconUrl} alt="" />
+                      ) : (
+                        <span className="ca-proc-icon fallback">{i.name.slice(0, 1).toUpperCase()}</span>
+                      )}
+                      <span>{i.name}</span>
+                    </div>
+                  </td>
                   <td>
                     <Chip>{i.location}</Chip>
                   </td>
@@ -83,7 +99,8 @@ export default function StartupView({ notify }: Props) {
                     </Button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {!items.length && !loading && <div className="empty">No startup entries found.</div>}

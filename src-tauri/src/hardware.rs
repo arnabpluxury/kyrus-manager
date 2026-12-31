@@ -3,6 +3,7 @@
 
 use crate::cache::TimedCache;
 use crate::shellutil;
+use crate::silicon_specs::{inspect_cpu_silicon, inspect_gpuz_deep, CpuSiliconDetails, GpuZDeepSpec};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,7 @@ pub struct RamStick {
     pub memory_type: String,
     pub form_factor: String,
     pub voltage_mv: Option<u32>,
+    pub serial_number: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -102,8 +104,11 @@ pub struct DisplaySpec {
 #[serde(rename_all = "camelCase")]
 pub struct HardwareSuite {
     pub cpu: CpuZSpec,
+    pub cpu_silicon: CpuSiliconDetails,
+    pub gpuz: GpuZDeepSpec,
     pub mainboard: MainboardSpec,
     pub ram_sticks: Vec<RamStick>,
+    pub ram_channel_mode: String,
     pub total_ram_bytes: u64,
     pub ram_slots_total: u32,
     pub disks: Vec<DiskHealthInfo>,
@@ -290,6 +295,7 @@ struct RawRam {
     mem_type: Option<u32>,
     form_factor: Option<u32>,
     voltage: Option<u32>,
+    serial: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -346,7 +352,7 @@ $ram = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
     Part=("$($_.PartNumber)").Trim(); Capacity=[uint64]$_.Capacity;
     Speed=[uint32]$_.Speed; CfgSpeed=[uint32]$_.ConfiguredClockSpeed;
     MemType=[uint32]$_.SMBIOSMemoryType; FormFactor=[uint32]$_.FormFactor;
-    Voltage=[uint32]$_.ConfiguredVoltage
+    Voltage=[uint32]$_.ConfiguredVoltage; Serial=("$($_.SerialNumber)").Trim()
   }
 })
 $disks = @(Get-PhysicalDisk | ForEach-Object {
@@ -507,9 +513,17 @@ $pf = (Get-CimInstance Win32_PageFileUsage | Measure-Object -Property AllocatedB
                 memory_type: smbios_mem_type(r.mem_type.unwrap_or(0)).into(),
                 form_factor: form_factor_label(r.form_factor.unwrap_or(0)).into(),
                 voltage_mv: r.voltage.filter(|&v| v > 0),
+                serial_number: r.serial.filter(|s| !s.is_empty()).unwrap_or_else(|| "-".into()),
             }
         })
         .collect();
+
+    let ram_channel_mode = match ram_sticks.len() {
+        0 => "-".into(),
+        1 => "Single Channel".into(),
+        2 | 3 => "Dual Channel".into(),
+        _ => "Quad / Multi-Channel".into(),
+    };
 
     let total_ram_bytes = if !ram_sticks.is_empty() {
         ram_sticks.iter().map(|s| s.capacity_bytes).sum()
@@ -597,10 +611,40 @@ $pf = (Get-CimInstance Win32_PageFileUsage | Measure-Object -Property AllocatedB
         "DirectX 11".into()
     };
 
+    let cpu_silicon = inspect_cpu_silicon(
+        &cpu.vendor,
+        &cpu.name,
+        cpu.physical_cores,
+        cpu.current_clock_mhz,
+        cpu.base_clock_mhz,
+        cpu.l2_cache_kb,
+        cpu.l3_cache_kb,
+    );
+
+    let primary_disp = displays
+        .iter()
+        .find(|d| d.vendor.eq_ignore_ascii_case("nvidia") || d.vendor.eq_ignore_ascii_case("amd"))
+        .or_else(|| displays.first());
+    let gpuz = if let Some(d) = primary_disp {
+        inspect_gpuz_deep(
+            &d.name,
+            &d.vendor,
+            &d.driver_version,
+            &d.driver_date,
+            d.vram_bytes,
+            &d.pnp_id,
+        )
+    } else {
+        inspect_gpuz_deep("Graphics Adapter", "Unknown", "-", "-", None, "")
+    };
+
     Ok(HardwareSuite {
         cpu,
+        cpu_silicon,
+        gpuz,
         mainboard,
         ram_sticks,
+        ram_channel_mode,
         total_ram_bytes,
         ram_slots_total: raw.ram_slots.unwrap_or(0),
         disks,

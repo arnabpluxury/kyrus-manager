@@ -2,6 +2,18 @@
 
 All notable changes to **Kyrus Manager** are documented here. Release binaries (MSI & NSIS) are attached to every tag on [GitHub Releases](https://github.com/arnabpluxury/kyrus-manager/releases).
 
+## [0.7.0] - 2026-12-31
+
+### Added
+- **6 Heavy Native 3D Scenes + GTA-6-Style Full Graphics Customization (`gpu_bench_native.rs`):**
+  - Added 3 flagship next-gen scenes alongside `FurMark Donut`, `FurMark 2 Knot`, and `Geometry Storm`: **`Vice Neon Waterfront`** (coastal twilight skyline, skyscrapers, ocean waves, rain-wet reflections), **`Alpine Sunlit Valley`** (daylight canyon, Rayleigh sky, volumetric sun shafts, Fresnel lake), and **`RT Mirror Cathedral`** (multi-bounce real-time ray-traced chrome/gold/emerald gallery).
+  - Full individual graphics controls wired directly to real DX12 / Vulkan WGSL uniforms and offscreen render targets: **Texture Quality**, **Mesh Quality**, **Real-Time Ray Tracing** (`Off` to `Path 3-Bounce`), **Ray Reconstruction** (9-tap edge-preserving bilateral denoiser), **Reflections Quality**, **Volumetrics & Shadows**, and **Upscaler Render Scale** (`Native 100%` down to `Ultra Perf 35%` + real GPU CAS sharpening) with zero fake/interpolated FPS counting.
+  - Auto-detected hardware quality presets (`Auto`, `Low / Esports`, `Medium`, `High`, `Ultra`, `RT Overdrive`, `Custom`), real **3DMark Time Spy-style combined Graphics + CPU scoring**, and measured game-category readiness profiles.
+- **Clivne-Grade Anti-Aliased TrueType 3D HUD (`gpu_bench_hud.rs`):** Replaced the blocky bitmap overlay with rounded SDF smoked-obsidian glass cards, anti-aliased Segoe UI Semibold TrueType typography (`ab_glyph`), pill badges, and a shaded dual-trace FPS/Temp area graph.
+- **Opt-In Local LLM & AI Agent Benchmark (`llm_bench.rs`):** Zero bundled weights in the installer. Probes local **Ollama** (`127.0.0.1:11434`) & **LM Studio** (`127.0.0.1:1234`) for real live prompt + JSON agent tool-call inference, or offers an opt-in temporary Hugging Face GGUF weight download (`SmolLM2-135M` ~105 MB / `Qwen2.5-0.5B` ~491 MB) into `%TEMP%` with **auto-delete enabled by default**.
+- **Complete CPU-Z & TechPowerUp GPU-Z Silicon Parity (`silicon_specs.rs`):** Executes real x86 CPUID leaves (`0x01`, `0x04`, `0x07`, `0x80000001`, `0x8000001D`) and Registry microcode reads for Codename, Process nm, Max TDP, Family/Model/Stepping/ExtModel, Microcode, Multiplier/Bus Speed, exact L1D/L1I/L2/L3 cache associativity, RAM Channel Mode & Serial Numbers, plus full GPU-Z Die Code, Die Size, Transistors, VBIOS Version, Device ID, PCIe Interface, ROPs/TMUs, Shaders, Pixel/Texture Fillrates, Bandwidth, Power/Temp Limits, Mem Ctrl & Video Engine load, and NVIDIA DLSS / Ray Reconstruction / AMD FSR 3 / Intel XeSS capability detection.
+- **Real Extracted Windows `.exe` Icons Everywhere (`get_exe_icons` + `exeIcons.ts`):** Crisp Win32 `ExtractIconExW` transparent PNG icons across **Processes**, **Overview → Top Live Processes**, **Startup**, and **Services**.
+
 ## [0.6.0] - 2026-12-31
 
 ### Added

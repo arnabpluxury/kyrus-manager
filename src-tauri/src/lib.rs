@@ -11,6 +11,7 @@ mod gpu_bench_hud;
 mod gpu_bench_native;
 mod hardware;
 mod jobs;
+mod llm_bench;
 mod mft;
 mod models;
 mod network;
@@ -21,6 +22,7 @@ mod progress;
 mod scheduler;
 mod services;
 mod shellutil;
+mod silicon_specs;
 mod startup;
 mod storage;
 mod system_extra;
@@ -588,6 +590,38 @@ async fn run_native_gpu_benchmark(
     blocking_res(move || gpu_bench_native::launch_native_gpu_bench(app, config)).await
 }
 
+#[tauri::command]
+async fn get_exe_icons(paths: Vec<String>) -> std::collections::HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(move || apps::get_exe_icons_batch(paths))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn detect_local_llm_runtimes() -> Vec<llm_bench::LocalLlmEndpoint> {
+    tauri::async_runtime::spawn_blocking(llm_bench::detect_local_llm_runtimes)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn run_ollama_benchmark(model: String) -> Result<llm_bench::LlmBenchResult, String> {
+    blocking_res(move || llm_bench::run_ollama_benchmark(model)).await
+}
+
+#[tauri::command]
+async fn run_optin_gguf_benchmark(
+    tier: String,
+    auto_delete: bool,
+) -> Result<llm_bench::LlmBenchResult, String> {
+    blocking_res(move || llm_bench::run_optin_gguf_benchmark(tier, auto_delete)).await
+}
+
+#[tauri::command]
+async fn delete_cached_llm_models() -> Result<String, String> {
+    blocking_res(llm_bench::delete_cached_llm_models).await
+}
+
 pub fn run_gpu_bench_cli() {
     gpu_bench_native::run_gpu_bench_cli();
 }
@@ -695,6 +729,11 @@ pub fn run() {
             list_listening_ports,
             get_battery_health,
             run_native_gpu_benchmark,
+            get_exe_icons,
+            detect_local_llm_runtimes,
+            run_ollama_benchmark,
+            run_optin_gguf_benchmark,
+            delete_cached_llm_models,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kyrus Manager");
