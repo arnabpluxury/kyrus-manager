@@ -3,11 +3,11 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { GpuInfo, NvidiaGpu, ViewId } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
 import { HardwareBanner } from "../components/HardwareBanner";
-import { Icon } from "../components/Icon";
 import { Meter } from "../components/Meter";
 import { Panel } from "../components/Panel";
 import { StatCard } from "../components/StatCard";
@@ -103,7 +103,7 @@ export default function GpuView({ notify, onNavigate }: Props) {
             key={`${g.name}-${idx}`}
             label={g.vendor}
             value={<span className="ca-wrap-title">{g.name}</span>}
-            icon={<Icon name="graphics" size={16} />}
+            icon={<BrandMark hint={`${g.vendor} ${g.name}`} kind="gpu" size="sm" />}
             sub={
               <>
                 Driver {g.driverVersion ?? "-"} · VRAM{" "}
@@ -129,12 +129,15 @@ export default function GpuView({ notify, onNavigate }: Props) {
               return (
                 <div key={g.index} className="ca-big-bar-card">
                   <div className="ca-big-bar-head">
-                    <div>
-                      <div className="ca-big-bar-title">
-                        GPU {g.index} · {g.name}
-                      </div>
-                      <div className="sub mono" style={{ marginTop: 2 }}>
-                        Core {g.clocksGraphics ?? "-"} MHz · Power {g.powerDraw ?? "-"} / {g.powerLimit ?? "-"} W · Fan {g.fanSpeed ?? "-"}%
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <BrandMark hint={g.name} kind="gpu" size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="ca-big-bar-title">
+                          GPU {g.index} · {g.name}
+                        </div>
+                        <div className="sub mono" style={{ marginTop: 2 }}>
+                          Core {g.clocksGraphics ?? "-"} MHz · Power {g.powerDraw ?? "-"} / {g.powerLimit ?? "-"} W · Fan {g.fanSpeed ?? "-"}%
+                        </div>
                       </div>
                     </div>
                     <div className="toolbar" style={{ gap: 6 }}>

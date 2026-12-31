@@ -5,6 +5,7 @@ import { formatBytes, formatPercent, formatRate, formatUptime } from "../lib/for
 import { useTelemetry, windowSamples } from "../lib/telemetry";
 import type { DriveInfo, FirewallProfile, GpuInfo, NvidiaGpu, PowerPlan, ViewId } from "../types";
 import { AreaChart } from "../components/AreaChart";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { Icon } from "../components/Icon";
@@ -91,6 +92,10 @@ export default function OverviewView({ onNavigate, notify }: Props) {
         }
       >
         {fetchMs != null && <Chip>{fetchMs.toFixed(0)} ms sync</Chip>}
+        <Button onClick={() => onNavigate("benchmarks")}>
+          <Icon name="benchmarks" size={16} />
+          Benchmarks
+        </Button>
         <Button onClick={() => onNavigate("processes")}>
           <Icon name="processes" size={16} />
           Processes
@@ -233,6 +238,7 @@ export default function OverviewView({ onNavigate, notify }: Props) {
                     </div>
                   </div>
                 </div>
+                <BrandMark hint={gpuName} kind="gpu" size="sm" />
               </button>
 
               <button type="button" className="ca-rail-row" onClick={() => onNavigate("firewall")}>

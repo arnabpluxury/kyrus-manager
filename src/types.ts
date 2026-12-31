@@ -478,11 +478,88 @@ export type JobInfo = {
   elapsedMs: number;
 };
 
+export type CoreScore = {
+  coreIndex: number;
+  score: number;
+  gops: number;
+};
+
+export type CpuBenchResult = {
+  singleCoreScore: number;
+  multiCoreScore: number;
+  mpRatio: number;
+  singleGops: number;
+  multiGops: number;
+  threadsUsed: number;
+  perCore: CoreScore[];
+  elapsedMs: number;
+};
+
+export type RamBenchResult = {
+  readGbps: number;
+  writeGbps: number;
+  copyGbps: number;
+  latencyNs: number;
+  bufferMb: number;
+  score: number;
+  elapsedMs: number;
+};
+
+export type DiskBenchResult = {
+  drive: string;
+  seqReadMbps: number;
+  seqWriteMbps: number;
+  rnd4kReadMbps: number;
+  rnd4kWriteMbps: number;
+  rnd4kReadIops: number;
+  rnd4kWriteIops: number;
+  score: number;
+  unbufferedRead: boolean;
+  elapsedMs: number;
+};
+
+export type StressStatus = {
+  active: boolean;
+  threads: number;
+  elapsedSec: number;
+  totalGops: number;
+};
+
+export type PingResult = {
+  host: string;
+  label: string;
+  ok: boolean;
+  rttMs?: number | null;
+  method: string;
+};
+
+export type ListeningPort = {
+  protocol: string;
+  localAddress: string;
+  port: number;
+  state: string;
+  pid: number;
+};
+
+export type BatteryHealth = {
+  present: boolean;
+  acOnline: boolean;
+  chargePercent?: number | null;
+  status: string;
+  designCapacityMwh?: number | null;
+  fullChargeCapacityMwh?: number | null;
+  wearPercent?: number | null;
+  cycleCount?: number | null;
+  estimatedRuntimeMin?: number | null;
+};
+
 export type ViewId =
   | "overview"
   | "hardware"
   | "sensors"
   | "dxdiag"
+  | "benchmarks"
+  | "hardwareTools"
   | "storage"
   | "cleanup"
   | "treemap"

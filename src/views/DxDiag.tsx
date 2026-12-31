@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { HardwareSuite } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { HardwareBanner } from "../components/HardwareBanner";
@@ -96,7 +97,12 @@ export default function DxDiagView({ notify }: Props) {
                 <tbody>
                   {suite.displays.map((d, i) => (
                     <tr key={`${d.name}-${i}`}>
-                      <td style={{ fontWeight: 500 }}>{d.name}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <BrandMark hint={`${d.vendor} ${d.name}`} kind="gpu" size="sm" />
+                          <span style={{ fontWeight: 500 }}>{d.name}</span>
+                        </div>
+                      </td>
                       <td>
                         <Chip>{d.vendor}</Chip>
                       </td>
@@ -130,7 +136,12 @@ export default function DxDiagView({ notify }: Props) {
                 <tbody>
                   {suite.soundDevices.map((s, i) => (
                     <tr key={`${s.name}-${i}`}>
-                      <td style={{ fontWeight: 500 }}>{s.name}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <BrandMark hint={`${s.manufacturer} ${s.name}`} kind="audio" size="sm" />
+                          <span style={{ fontWeight: 500 }}>{s.name}</span>
+                        </div>
+                      </td>
                       <td>{s.manufacturer || "-"}</td>
                       <td>
                         <Chip tone={s.status.toLowerCase() === "ok" ? "safe" : "warn"}>{s.status}</Chip>

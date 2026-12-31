@@ -1,5 +1,6 @@
 mod admin;
 mod apps;
+mod benchmarks;
 mod bloatware;
 mod cache;
 mod cleanup;
@@ -21,6 +22,7 @@ mod shellutil;
 mod startup;
 mod storage;
 mod system_extra;
+mod tools;
 mod treemap;
 mod updater;
 mod users;
@@ -530,6 +532,52 @@ async fn remove_bloat_items(ids: Vec<String>) -> Vec<bloatware::BloatRemoveResul
         .unwrap_or_default()
 }
 
+#[tauri::command]
+async fn run_cpu_benchmark() -> Result<benchmarks::CpuBenchResult, String> {
+    blocking_res(benchmarks::run_cpu_benchmark).await
+}
+
+#[tauri::command]
+async fn run_ram_benchmark() -> Result<benchmarks::RamBenchResult, String> {
+    blocking_res(benchmarks::run_ram_benchmark).await
+}
+
+#[tauri::command]
+async fn run_disk_benchmark(drive: String) -> Result<benchmarks::DiskBenchResult, String> {
+    blocking_res(move || benchmarks::run_disk_benchmark(drive)).await
+}
+
+#[tauri::command]
+fn start_cpu_stress(threads: Option<usize>) -> benchmarks::StressStatus {
+    benchmarks::start_cpu_stress(threads)
+}
+
+#[tauri::command]
+fn stop_cpu_stress() -> benchmarks::StressStatus {
+    benchmarks::stop_cpu_stress()
+}
+
+#[tauri::command]
+fn get_cpu_stress_status() -> benchmarks::StressStatus {
+    benchmarks::get_cpu_stress_status()
+}
+
+#[tauri::command]
+async fn ping_target(host: String, label: String, port: u16) -> Result<tools::PingResult, String> {
+    blocking(move || tools::ping_target(host, label, port)).await
+}
+
+#[tauri::command]
+async fn list_listening_ports(limit: Option<usize>) -> Result<Vec<tools::ListeningPort>, String> {
+    let lim = limit.unwrap_or(150);
+    blocking(move || tools::list_listening_ports(lim)).await
+}
+
+#[tauri::command]
+async fn get_battery_health() -> Result<tools::BatteryHealth, String> {
+    blocking(tools::get_battery_health).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(all(windows, not(debug_assertions)))]
@@ -623,6 +671,15 @@ pub fn run() {
             open_volume,
             scan_bloatware,
             remove_bloat_items,
+            run_cpu_benchmark,
+            run_ram_benchmark,
+            run_disk_benchmark,
+            start_cpu_stress,
+            stop_cpu_stress,
+            get_cpu_stress_status,
+            ping_target,
+            list_listening_ports,
+            get_battery_health,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kyrus Manager");

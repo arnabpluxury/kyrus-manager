@@ -2,10 +2,12 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "rea
 import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import type { EnvVar, EventEntry, PowerPlan } from "../types";
+import { BatteryCharging, Code, Lightning, SlidersHorizontal, WarningCircle } from "@phosphor-icons/react";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { Field } from "../components/Field";
 import { Panel } from "../components/Panel";
+import { StatCard } from "../components/StatCard";
 import { ViewHead } from "../components/ViewHead";
 
 type Props = { notify: (m: string) => void };
@@ -61,42 +63,85 @@ export default function SystemToolsView({ notify }: Props) {
         </Button>
       </ViewHead>
 
+      <div className="grid-cards">
+        <StatCard
+          label="Active Power Plan"
+          value={<span className="ca-wrap-title">{plans.find((p) => p.active)?.name ?? "Balanced"}</span>}
+          sub={`${plans.length} Windows schemes detected`}
+          icon={<Lightning size={17} weight="duotone" />}
+          well="cpu"
+        />
+        <StatCard
+          label="System Warnings"
+          value={events.length}
+          sub="Recent System event log entries"
+          icon={<WarningCircle size={17} weight="duotone" />}
+        />
+        <StatCard
+          label="Environment Vars"
+          value={env.length}
+          sub="Active process & system variables"
+          icon={<Code size={17} weight="duotone" />}
+        />
+        <StatCard
+          label="Power Profiles"
+          value={plans.length}
+          sub="Instant registry GUID switching"
+          icon={<SlidersHorizontal size={17} weight="duotone" />}
+        />
+      </div>
+
       <div className="split">
         <Panel title="Power plans">
           <div className="tile-grid" style={{ gridTemplateColumns: "1fr" }}>
-            {plans.map((p) => (
-              <div
-                key={p.guid}
-                className="stat-card raised"
-                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14.5, fontWeight: 600 }}>{p.name}</div>
-                  <div className="sub mono" style={{ fontSize: 11.5 }}>
-                    {p.guid}
+            {plans.map((p) => {
+              const isHigh = /high|ultimate|performance/i.test(p.name);
+              const isSaver = /saver|eco/i.test(p.name);
+              return (
+                <div
+                  key={p.guid}
+                  className="stat-card raised"
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                    <span className={`icon-well${p.active ? " cpu" : ""}`}>
+                      {isHigh ? (
+                        <Lightning size={17} weight="duotone" />
+                      ) : isSaver ? (
+                        <BatteryCharging size={17} weight="duotone" />
+                      ) : (
+                        <SlidersHorizontal size={17} weight="duotone" />
+                      )}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 600 }}>{p.name}</div>
+                      <div className="sub mono" style={{ fontSize: 11.5 }}>
+                        {p.guid}
+                      </div>
+                    </div>
                   </div>
+                  {p.active ? (
+                    <Chip tone="safe">Active</Chip>
+                  ) : (
+                    <Button
+                      className="compact"
+                      variant="primary"
+                      onClick={() =>
+                        api
+                          .setPowerPlan(p.guid)
+                          .then((m) => {
+                            notify(m);
+                            void load();
+                          })
+                          .catch((e) => notify(String(e)))
+                      }
+                    >
+                      Activate
+                    </Button>
+                  )}
                 </div>
-                {p.active ? (
-                  <Chip tone="safe">Active</Chip>
-                ) : (
-                  <Button
-                    className="compact"
-                    variant="primary"
-                    onClick={() =>
-                      api
-                        .setPowerPlan(p.guid)
-                        .then((m) => {
-                          notify(m);
-                          void load();
-                        })
-                        .catch((e) => notify(String(e)))
-                    }
-                  >
-                    Activate
-                  </Button>
-                )}
-              </div>
-            ))}
+              );
+            })}
             {!plans.length && <div className="empty">No power plans returned.</div>}
           </div>
         </Panel>

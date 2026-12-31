@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { NetworkAdapter } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
@@ -72,9 +73,12 @@ export default function NetworkView({ notify }: Props) {
           <div key={a.name} className="stat-card">
             <div className="stat-top">
               <div className="label">Adapter</div>
-              <span className="icon-well">
-                <Icon name="networkNodes" size={16} />
-              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <BrandMark hint={a.name} kind="network" size="sm" />
+                <span className="icon-well">
+                  <Icon name="networkNodes" size={16} />
+                </span>
+              </div>
             </div>
             <div className="value" style={{ fontSize: 18, marginTop: 8 }}>
               {a.name}

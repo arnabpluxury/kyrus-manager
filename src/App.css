@@ -2134,70 +2134,103 @@ html[data-theme="light"] .ca-callout.is-ok {
   flex-shrink: 0;
 }
 
-/* Real Hardware Brand Photography Banners with Clivne Soft Edge Blur Scrim */
+/* Official Hardware Brand Logo Banners (Engineered Dark/Cream Stage, Zero Photographs) */
 .ca-hw-banner {
   position: relative;
   border-radius: 20px;
   overflow: hidden;
-  min-height: 196px;
+  min-height: 186px;
   margin-bottom: 18px;
   background: var(--ca-card);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
 }
 
-.ca-hw-banner-img {
+.ca-hw-banner-stage {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  transform: scale(1.02);
-  filter: saturate(1.04) contrast(1.02);
+  pointer-events: none;
+  overflow: hidden;
 }
 
-.ca-hw-banner-scrim {
+.ca-hw-banner-glow {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(
-      95deg,
-      rgba(6, 6, 7, 0.94) 0%,
-      rgba(6, 6, 7, 0.78) 48%,
-      rgba(6, 6, 7, 0.34) 100%
+    radial-gradient(
+      ellipse 56% 110% at 88% 45%,
+      color-mix(in srgb, var(--brand-accent, #34d399) 24%, transparent) 0%,
+      transparent 72%
     ),
-    radial-gradient(ellipse at 100% 0%, rgba(245, 242, 235, 0.08) 0%, transparent 56%);
-  backdrop-filter: blur(1.5px);
-  -webkit-backdrop-filter: blur(1.5px);
+    radial-gradient(
+      ellipse 40% 80% at 14% 100%,
+      color-mix(in srgb, var(--brand-accent, #34d399) 10%, transparent) 0%,
+      transparent 70%
+    );
 }
 
-html[data-theme="light"] .ca-hw-banner-scrim {
+html[data-theme="light"] .ca-hw-banner-glow {
   background:
-    linear-gradient(
-      95deg,
-      rgba(245, 242, 235, 0.96) 0%,
-      rgba(242, 239, 233, 0.84) 52%,
-      rgba(234, 230, 223, 0.36) 100%
+    radial-gradient(
+      ellipse 58% 110% at 88% 45%,
+      color-mix(in srgb, var(--brand-accent, #0f8a5f) 18%, transparent) 0%,
+      transparent 72%
     ),
-    radial-gradient(ellipse at 100% 0%, rgba(255, 250, 240, 0.32) 0%, transparent 56%);
+    radial-gradient(
+      ellipse 42% 85% at 14% 100%,
+      color-mix(in srgb, var(--brand-accent, #0f8a5f) 8%, transparent) 0%,
+      transparent 70%
+    );
+}
+
+.ca-hw-banner-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.08;
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse 75% 95% at 82% 50%, #000 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 95% at 82% 50%, #000 0%, transparent 78%);
+}
+
+.ca-hw-banner-watermark {
+  position: absolute;
+  right: -24px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 260px;
+  height: 260px;
+  object-fit: contain;
+  opacity: 0.065;
+  pointer-events: none;
 }
 
 .ca-hw-banner-inner {
   position: relative;
   z-index: 2;
   width: 100%;
-  padding: 24px 26px;
+  padding: 24px 28px;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 24px;
   flex-wrap: wrap;
 }
 
 .ca-hw-banner-copy {
+  flex: 1;
+  min-width: 280px;
   max-width: 720px;
-  min-width: 0;
+}
+
+.ca-hw-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
 }
 
 .ca-hw-brand-tag {
@@ -2206,7 +2239,20 @@ html[data-theme="light"] .ca-hw-banner-scrim {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ca-ink-2);
-  margin-bottom: 6px;
+}
+
+.ca-hw-subprod-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--brand-accent, #34d399) 22%, var(--ca-inset));
+  color: var(--ca-ink);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .ca-hw-banner-title {
@@ -2239,13 +2285,7 @@ html[data-theme="light"] .ca-hw-banner-scrim {
   gap: 8px;
   padding: 7px 12px;
   border-radius: 9999px;
-  background: rgba(14, 14, 16, 0.68);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-html[data-theme="light"] .ca-hw-metric-pill {
-  background: rgba(245, 242, 235, 0.82);
+  background: var(--ca-inset);
 }
 
 .ca-hw-metric-lbl {
@@ -2259,8 +2299,269 @@ html[data-theme="light"] .ca-hw-metric-pill {
   color: var(--ca-ink);
 }
 
-.ca-hw-banner-right {
+.ca-hw-banner-brandbox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
   flex-shrink: 0;
+  padding: 16px 22px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  min-width: 190px;
+  max-width: 280px;
+}
+
+html[data-theme="light"] .ca-hw-banner-brandbox {
+  background: rgba(28, 27, 25, 0.045);
+}
+
+.ca-hw-banner-logo {
+  max-width: 184px;
+  max-height: 62px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.ca-hw-banner-wordmark {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ca-ink);
+  line-height: 1;
+}
+
+.ca-hw-banner-tier {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--brand-accent, #34d399) 24%, var(--ca-card));
+  color: var(--ca-ink);
+}
+
+.ca-hw-banner-right {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+/* Theme-Aware Official SVG Logo Color Filters */
+.mode-mono {
+  filter: brightness(0) invert(1);
+}
+
+html[data-theme="light"] .mode-mono {
+  filter: brightness(0);
+}
+
+.mode-color-dark-text {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.35));
+  background: rgba(245, 242, 235, 0.92);
+  padding: 5px 10px;
+  border-radius: 10px;
+}
+
+html[data-theme="light"] .mode-color-dark-text {
+  filter: none;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Compact Inline Brand Logo Chips for RAM/SSD/GPU/Audio/Network Cards */
+.ca-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--ca-inset);
+  padding: 5px 10px;
+  flex-shrink: 0;
+}
+
+.ca-brand-mark.is-md {
+  padding: 7px 12px;
+  border-radius: 12px;
+}
+
+.ca-brand-mark-img {
+  height: 16px;
+  width: auto;
+  max-width: 72px;
+  object-fit: contain;
+  display: block;
+}
+
+.ca-brand-mark.is-md .ca-brand-mark-img {
+  height: 22px;
+  max-width: 96px;
+}
+
+.ca-brand-mark-img.mode-color-dark-text {
+  padding: 2px 5px;
+  border-radius: 6px;
+}
+
+.ca-brand-mark-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--ca-ink);
+}
+
+.ca-brand-tier {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--brand-accent, #34d399) 24%, var(--ca-card));
+  color: var(--ca-ink);
+}
+
+/* Real-Time Benchmarks & Stress Test Components */
+.ca-gpu-bench-viewport {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--r-inset);
+  overflow: hidden;
+  background: #060607;
+  position: relative;
+}
+
+.ca-gpu-bench-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ca-core-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ca-core-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ca-compare-row {
+  background: var(--ca-inset);
+  border-radius: var(--r-inset);
+  padding: 12px 14px;
+}
+
+.ca-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.ca-inline-select {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--ca-inset);
+  color: var(--ca-ink);
+  border: none;
+  font-size: 13px;
+  font-family: var(--mono);
+}
+
+/* Hardware Lab: Monitor Pixel Tester & UFO Motion Clarity Strip */
+.ca-pixel-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  background: var(--ca-inset);
+  color: var(--ca-ink);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease), transform 160ms var(--spring);
+}
+
+.ca-pixel-swatch:hover {
+  background: var(--ca-pill);
+  transform: translateY(-1px);
+}
+
+.ca-pixel-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--ca-divider-strong);
+  flex-shrink: 0;
+}
+
+.ca-ufo-track {
+  position: relative;
+  height: 76px;
+  border-radius: var(--r-inset);
+  background: var(--ca-inset);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ca-ufo-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 9999px;
+  background: var(--ca-cta-bg);
+  color: var(--ca-cta-ink);
+  font-size: 13px;
+  font-weight: 600;
+  will-change: transform;
+}
+
+.ca-ufo-bar {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--ca-ok);
+}
+
+.ca-pixel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  cursor: pointer;
+}
+
+.ca-pixel-hud {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background: rgba(14, 14, 16, 0.84);
+  color: #f4f4f5;
+  font-size: 12.5px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 /* Hardware Sub-Tabs & Big RAM/SSD/GPU Progress Bars */

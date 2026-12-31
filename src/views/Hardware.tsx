@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { HardwareSuite } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
@@ -150,7 +151,7 @@ export default function HardwareView({ notify }: Props) {
         <>
           <HardwareBanner
             kind="ram"
-            brandHint="DDR RAM"
+            brandHint={`${suite.ramSticks[0]?.manufacturer ?? ""} ${suite.ramSticks[0]?.partNumber ?? ""} DDR RAM`}
             brandLabel="System Memory · SPD"
             title={`${formatBytes(suite.totalRamBytes)} ${suite.ramSticks[0]?.memoryType ?? "DDR"} Memory`}
             subtitle={`${suite.ramSticks.length} of ${suite.ramSlotsTotal || suite.ramSticks.length} DIMM slots populated`}
@@ -173,13 +174,16 @@ export default function HardwareView({ notify }: Props) {
               return (
                 <div key={`${stick.slot}-${idx}`} className="ca-big-bar-card">
                   <div className="ca-big-bar-head">
-                    <div>
-                      <div className="ca-big-bar-title">
-                        {stick.slot || `DIMM ${idx + 1}`} · {formatBytes(stick.capacityBytes)} {stick.memoryType}
-                      </div>
-                      <div className="sub mono" style={{ marginTop: 2 }}>
-                        {stick.manufacturer} · Part {stick.partNumber} · {stick.formFactor}
-                        {stick.voltageMv ? ` · ${(stick.voltageMv / 1000).toFixed(2)} V` : ""}
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <BrandMark hint={`${stick.manufacturer} ${stick.partNumber}`} kind="ram" size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="ca-big-bar-title">
+                          {stick.slot || `DIMM ${idx + 1}`} · {formatBytes(stick.capacityBytes)} {stick.memoryType}
+                        </div>
+                        <div className="sub mono" style={{ marginTop: 2 }}>
+                          {stick.manufacturer} · Part {stick.partNumber} · {stick.formFactor}
+                          {stick.voltageMv ? ` · ${(stick.voltageMv / 1000).toFixed(2)} V` : ""}
+                        </div>
                       </div>
                     </div>
                     <div className="toolbar" style={{ gap: 6 }}>
@@ -204,7 +208,7 @@ export default function HardwareView({ notify }: Props) {
         <>
           <HardwareBanner
             kind="ssd"
-            brandHint="NVMe SSD"
+            brandHint={suite.disks[0]?.model ?? "NVMe SSD"}
             brandLabel="CrystalDiskInfo · SMART Health"
             title={`${suite.disks.length} Physical Storage Drive${suite.disks.length === 1 ? "" : "s"}`}
             subtitle="Live SMART temperatures, SSD wear level, power-on hours, and media error counters"
@@ -227,12 +231,15 @@ export default function HardwareView({ notify }: Props) {
               return (
                 <div key={`${d.model}-${idx}`} className="ca-big-bar-card">
                   <div className="ca-big-bar-head">
-                    <div>
-                      <div className="ca-big-bar-title">
-                        {d.model} · {formatBytes(d.sizeBytes)}
-                      </div>
-                      <div className="sub mono" style={{ marginTop: 2 }}>
-                        {d.busType} · {d.mediaType} · FW {d.firmware || "-"} · SN {d.serial || "-"}
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                      <BrandMark hint={d.model} kind="ssd" size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <div className="ca-big-bar-title">
+                          {d.model} · {formatBytes(d.sizeBytes)}
+                        </div>
+                        <div className="sub mono" style={{ marginTop: 2 }}>
+                          {d.busType} · {d.mediaType} · FW {d.firmware || "-"} · SN {d.serial || "-"}
+                        </div>
                       </div>
                     </div>
                     <div className="toolbar" style={{ gap: 6 }}>
@@ -268,7 +275,7 @@ export default function HardwareView({ notify }: Props) {
         <>
           <HardwareBanner
             kind="mobo"
-            brandHint={suite.mainboard.manufacturer}
+            brandHint={`${suite.mainboard.manufacturer} ${suite.mainboard.product}`}
             brandLabel="Mainboard & Firmware"
             title={`${suite.mainboard.manufacturer} ${suite.mainboard.product}`.trim() || "System Mainboard"}
             subtitle={`BIOS ${suite.mainboard.biosVersion} · Released ${suite.mainboard.biosDate || "-"}`}

@@ -21,6 +21,8 @@ import GpuView from "./views/Gpu";
 import HardwareView from "./views/Hardware";
 import SensorsView from "./views/Sensors";
 import DxDiagView from "./views/DxDiag";
+import BenchmarksView from "./views/Benchmarks";
+import HardwareToolsView from "./views/HardwareTools";
 import AppsView from "./views/Apps";
 import ServicesView from "./views/Services";
 import StartupView from "./views/Startup";
@@ -65,7 +67,9 @@ const NAV: NavEntry[] = [
   { id: "gpu", label: "GPU", group: "Task Manager", icon: "gpu", keywords: "graphics nvidia amd intel vram gpuz" },
   { id: "hardware", label: "Hardware & Specs", group: "Task Manager", icon: "hardware", keywords: "cpuz ram spd dimm ssd smart crystaldiskinfo motherboard bios" },
   { id: "sensors", label: "Sensors & Temps", group: "Task Manager", icon: "sensors", keywords: "hwmonitor temperature thermal voltage fan watt hotspot" },
+  { id: "benchmarks", label: "Benchmarks & Stress", group: "Task Manager", icon: "benchmarks", keywords: "furmark cinebench geekbench crystaldiskmark aida64 stress test score fps" },
   { id: "dxdiag", label: "DxDiag", group: "Task Manager", icon: "dxdiag", keywords: "directx display audio sound diagnostics wddm" },
+  { id: "hardwareTools", label: "Hardware Lab", group: "Task Manager", icon: "hardwareTools", keywords: "monitor hz dead pixel ufo ping jitter ports battery health" },
   { id: "services", label: "Services", group: "Task Manager", icon: "services", keywords: "daemons scm start stop restart" },
   { id: "startup", label: "Startup", group: "Task Manager", icon: "startup", keywords: "boot run registry autostart" },
   { id: "users", label: "Users", group: "Task Manager", icon: "users", keywords: "sessions accounts logon" },
@@ -512,7 +516,7 @@ export default function App() {
               </div>
             </div>
             <div className="machine-ver ca-rail-footer-meta">
-              <span>v{updateInfo?.currentVersion ?? "0.4.0"}</span>
+              <span>v{updateInfo?.currentVersion ?? "0.5.0"}</span>
               <span>{lastLatencyMs != null ? `${lastLatencyMs.toFixed(1)} ms` : "live"}</span>
             </div>
           </div>
@@ -530,7 +534,9 @@ export default function App() {
             {view === "gpu" && <GpuView notify={notify} onNavigate={setView} />}
             {view === "hardware" && <HardwareView notify={notify} />}
             {view === "sensors" && <SensorsView notify={notify} />}
+            {view === "benchmarks" && <BenchmarksView notify={notify} />}
             {view === "dxdiag" && <DxDiagView notify={notify} />}
+            {view === "hardwareTools" && <HardwareToolsView notify={notify} />}
             {view === "apps" && <AppsView notify={notify} />}
             {view === "services" && <ServicesView notify={notify} />}
             {view === "startup" && <StartupView notify={notify} />}

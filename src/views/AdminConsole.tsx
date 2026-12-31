@@ -3,23 +3,25 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { EventLogEntry, PowerPlan, SystemAbout, ViewId } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { Field } from "../components/Field";
+import { Icon, type IconName } from "../components/Icon";
 import { Panel } from "../components/Panel";
 import { StatCard } from "../components/StatCard";
 import { ViewHead } from "../components/ViewHead";
 
 type Props = { notify: (m: string) => void; onNavigate: (v: ViewId) => void };
 
-const WINX = [
-  { id: "winx-power", title: "Power Options", desc: "Plans, sleep, lid and display", view: null as ViewId | null, jump: "power" as const },
-  { id: "winx-events", title: "Event Viewer", desc: "System, Application, Security logs", view: null, jump: "events" as const },
-  { id: "winx-system", title: "System", desc: "Hardware, OS build, and BIOS identity", view: null, jump: "system" as const },
-  { id: "winx-devices", title: "Device Manager", desc: "PnP enable and disable in-app", view: "devices" as ViewId, jump: null },
-  { id: "winx-ncpa", title: "Network Connections", desc: "Adapters, counters, and toggles", view: "network" as ViewId, jump: null },
-  { id: "winx-disk", title: "Disk Management", desc: "Physical disks, partitions, volumes", view: "diskManager" as ViewId, jump: null },
-  { id: "winx-compmgmt", title: "Computer Management", desc: "Services, tasks, disks, devices", view: null, jump: "hub" as const },
+const WINX: { id: string; title: string; desc: string; icon: IconName; view: ViewId | null; jump: "power" | "events" | "system" | "hub" | null }[] = [
+  { id: "winx-power", title: "Power Options", desc: "Plans, sleep, lid and display", icon: "power", view: null, jump: "power" },
+  { id: "winx-events", title: "Event Viewer", desc: "System, Application, Security logs", icon: "scheduler", view: null, jump: "events" },
+  { id: "winx-system", title: "System", desc: "Hardware, OS build, and BIOS identity", icon: "display", view: null, jump: "system" },
+  { id: "winx-devices", title: "Device Manager", desc: "PnP enable and disable in-app", icon: "hardware", view: "devices", jump: null },
+  { id: "winx-ncpa", title: "Network Connections", desc: "Adapters, counters, and toggles", icon: "network", view: "network", jump: null },
+  { id: "winx-disk", title: "Disk Management", desc: "Physical disks, partitions, volumes", icon: "storage", view: "diskManager", jump: null },
+  { id: "winx-compmgmt", title: "Computer Management", desc: "Services, tasks, disks, devices", icon: "services", view: null, jump: "hub" },
 ];
 
 export default function AdminConsoleView({ notify, onNavigate }: Props) {
@@ -80,8 +82,13 @@ export default function AdminConsoleView({ notify, onNavigate }: Props) {
               }
             }}
           >
-            <div className="label">Win+X</div>
-            <div className="value" style={{ fontSize: 16.5, marginTop: 6 }}>
+            <div className="stat-top">
+              <div className="label">Win+X</div>
+              <span className="icon-well">
+                <Icon name={item.icon} size={16} />
+              </span>
+            </div>
+            <div className="value" style={{ fontSize: 16.5, marginTop: 8 }}>
               {item.title}
             </div>
             <div className="sub tile-desc">{item.desc}</div>
@@ -93,14 +100,14 @@ export default function AdminConsoleView({ notify, onNavigate }: Props) {
         <Panel title="System identity" extra={about ? <Chip tone="safe">Build {about.osBuild}</Chip> : null}>
           {about ? (
             <div className="grid-cards cols-2" style={{ marginBottom: 0 }}>
-              <StatCard plain label="PC name" value={<span style={{ fontSize: 16 }}>{about.computerName}</span>} />
-              <StatCard plain label="User" value={<span style={{ fontSize: 16 }}>{about.userName}</span>} />
-              <StatCard plain label="OS" value={<span style={{ fontSize: 15 }}>{about.osName}</span>} sub={about.osVersion} />
-              <StatCard plain label="Memory" value={<span style={{ fontSize: 16 }}>{formatBytes(about.totalMemoryBytes)}</span>} />
-              <StatCard plain label="Processor" value={<span style={{ fontSize: 14 }}>{about.processor}</span>} />
-              <StatCard plain label="Hardware" value={<span style={{ fontSize: 14 }}>{`${about.manufacturer} ${about.model}`.trim() || "-"}</span>} />
-              <StatCard plain label="BIOS" value={<span style={{ fontSize: 14 }}>{about.biosVersion || "-"}</span>} sub={about.systemType} />
-              <StatCard plain label="Last boot" value={<span style={{ fontSize: 14 }} className="mono">{about.lastBoot}</span>} sub={about.installDate ? `Installed ${about.installDate}` : ""} />
+              <StatCard plain label="PC name" icon={<Icon name="display" size={16} />} value={<span className="ca-wrap-title">{about.computerName}</span>} />
+              <StatCard plain label="User" icon={<Icon name="users" size={16} />} value={<span className="ca-wrap-title">{about.userName}</span>} />
+              <StatCard plain label="OS" icon={<BrandMark hint={about.osName} size="sm" />} value={<span className="ca-wrap-title">{about.osName}</span>} sub={about.osVersion} />
+              <StatCard plain label="Memory" icon={<Icon name="memory" size={16} />} value={<span className="ca-wrap-title">{formatBytes(about.totalMemoryBytes)}</span>} />
+              <StatCard plain label="Processor" icon={<BrandMark hint={about.processor} kind="cpu" size="sm" />} value={<span className="ca-wrap-title" style={{ fontSize: 14.5 }}>{about.processor}</span>} />
+              <StatCard plain label="Hardware" icon={<BrandMark hint={`${about.manufacturer} ${about.model}`} kind="mobo" size="sm" />} value={<span className="ca-wrap-title" style={{ fontSize: 14.5 }}>{`${about.manufacturer} ${about.model}`.trim() || "-"}</span>} />
+              <StatCard plain label="BIOS" icon={<Icon name="hardware" size={16} />} value={<span className="ca-wrap-title" style={{ fontSize: 14.5 }}>{about.biosVersion || "-"}</span>} sub={about.systemType} />
+              <StatCard plain label="Last boot" icon={<Icon name="scheduler" size={16} />} value={<span className="ca-wrap-title mono" style={{ fontSize: 14.5 }}>{about.lastBoot}</span>} sub={about.installDate ? `Installed ${about.installDate}` : ""} />
             </div>
           ) : (
             <div className="empty">Reading system identity</div>
@@ -131,10 +138,15 @@ export default function AdminConsoleView({ notify, onNavigate }: Props) {
                   className="stat-card raised"
                   style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 600 }}>{p.name}</div>
-                    <div className="sub mono" style={{ fontSize: 11.5 }}>
-                      {p.guid}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span className={`icon-well${p.active ? " cpu" : ""}`}>
+                      <Icon name="power" size={16} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 600 }}>{p.name}</div>
+                      <div className="sub mono" style={{ fontSize: 11.5 }}>
+                        {p.guid}
+                      </div>
                     </div>
                   </div>
                   {p.active ? (

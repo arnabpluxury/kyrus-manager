@@ -2,11 +2,38 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { getCached, setCached } from "../lib/cache";
 import type { ControlAction } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { Icon, type IconName } from "../components/Icon";
 import { ViewHead } from "../components/ViewHead";
 
 type Props = { notify: (m: string) => void };
+
+function iconForGroup(group: string): IconName {
+  switch (group) {
+    case "Win+X":
+      return "control";
+    case "Settings":
+      return "services";
+    case "Hardware":
+      return "hardware";
+    case "Security":
+      return "shield";
+    case "Diagnostics":
+      return "sensors";
+    case "Network":
+      return "network";
+    case "Storage":
+      return "storage";
+    case "Power":
+      return "power";
+    case "GPU":
+      return "gpu";
+    default:
+      return "hardwareTools";
+  }
+}
 
 const GROUP_ORDER = [
   "Win+X",
@@ -99,8 +126,17 @@ export default function ControlView({ notify }: Props) {
           <div className="tile-grid">
             {items.map((a) => (
               <button key={a.id} type="button" className="stat-card" onClick={() => run(a.id)}>
-                <div className="label">{a.group}</div>
-                <div className="value" style={{ fontSize: 16.5, marginTop: 6 }}>
+                <div className="stat-top">
+                  <div className="label">{a.group}</div>
+                  {a.id.includes("nvidia") ? (
+                    <BrandMark hint="NVIDIA" kind="gpu" size="sm" />
+                  ) : (
+                    <span className="icon-well">
+                      <Icon name={iconForGroup(a.group)} size={16} />
+                    </span>
+                  )}
+                </div>
+                <div className="value" style={{ fontSize: 16.5, marginTop: 8 }}>
                   {a.title}
                 </div>
                 <div className="sub tile-desc">{a.description.replace(/—/g, ":")}</div>

@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { DiskInventory } from "../types";
+import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
@@ -77,7 +78,12 @@ export default function DiskManagerView({ notify }: Props) {
               {(inv?.disks ?? []).map((d) => (
                 <tr key={d.number}>
                   <td className="mono">{d.number}</td>
-                  <td style={{ fontWeight: 500 }}>{d.friendlyName}</td>
+                  <td>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <BrandMark hint={d.friendlyName} kind="ssd" size="sm" />
+                      <span style={{ fontWeight: 500 }}>{d.friendlyName}</span>
+                    </div>
+                  </td>
                   <td className="mono">{formatBytes(d.sizeBytes)}</td>
                   <td>{d.busType}</td>
                   <td>{d.partitionStyle}</td>

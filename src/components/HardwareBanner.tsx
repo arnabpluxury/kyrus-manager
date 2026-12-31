@@ -1,36 +1,7 @@
 import type { ReactNode } from "react";
-import bannerNvidia from "../assets/banners/banner-nvidia.webp";
-import bannerAmdGpu from "../assets/banners/banner-amd-gpu.webp";
-import bannerIntelGpu from "../assets/banners/banner-intel-gpu.webp";
-import bannerIntelCpu from "../assets/banners/banner-intel-cpu.webp";
-import bannerAmdCpu from "../assets/banners/banner-amd-cpu.webp";
-import bannerRam from "../assets/banners/banner-ram.webp";
-import bannerSsd from "../assets/banners/banner-ssd.webp";
-import bannerMobo from "../assets/banners/banner-mobo.webp";
+import { resolveHardwareBrand } from "../lib/brands";
 
 export type HardwareKind = "cpu" | "gpu" | "ram" | "ssd" | "mobo";
-
-export function pickBannerImage(kind: HardwareKind, brandHint = ""): string {
-  const lo = brandHint.toLowerCase();
-  if (kind === "gpu") {
-    if (lo.includes("nvidia") || lo.includes("geforce") || lo.includes("rtx") || lo.includes("gtx")) {
-      return bannerNvidia;
-    }
-    if (lo.includes("amd") || lo.includes("radeon") || lo.includes("rx ")) {
-      return bannerAmdGpu;
-    }
-    return bannerIntelGpu;
-  }
-  if (kind === "cpu") {
-    if (lo.includes("amd") || lo.includes("ryzen") || lo.includes("epyc") || lo.includes("threadripper")) {
-      return bannerAmdCpu;
-    }
-    return bannerIntelCpu;
-  }
-  if (kind === "ram") return bannerRam;
-  if (kind === "ssd") return bannerSsd;
-  return bannerMobo;
-}
 
 type Props = {
   kind: HardwareKind;
@@ -43,8 +14,10 @@ type Props = {
 };
 
 /**
- * Full-bleed real hardware photography banner dynamically matched to the user's detected brand,
- * framed with soft Clivne obsidian/creamy atmospheric edge scrims for guaranteed readability.
+ * Official dark-engineered brand logo banner (NO photographs).
+ * Dynamically resolves the installed vendor + sub-product logo (e.g., GeForce RTX vs GTX,
+ * Intel Core i7 vs Core Ultra vs Arc, AMD Ryzen vs Radeon RX, ASUS ROG vs MSI vs Gigabyte,
+ * Samsung / WD_BLACK / Crucial / G.SKILL / Corsair / Kingston) on a sleek matte architectural backdrop.
  */
 export function HardwareBanner({
   kind,
@@ -55,15 +28,34 @@ export function HardwareBanner({
   metrics,
   right,
 }: Props) {
-  const src = pickBannerImage(kind, brandHint || title);
+  const resolved = resolveHardwareBrand(brandHint || title, kind);
 
   return (
-    <section className="ca-hw-banner">
-      <img className="ca-hw-banner-img" src={src} alt="" aria-hidden="true" />
-      <div className="ca-hw-banner-scrim" aria-hidden="true" />
+    <section
+      className="ca-hw-banner"
+      style={{ ["--brand-accent" as string]: resolved.accentHex }}
+    >
+      <div className="ca-hw-banner-stage" aria-hidden="true">
+        <div className="ca-hw-banner-glow" />
+        <div className="ca-hw-banner-grid" />
+        {resolved.secondaryLogo && (
+          <img
+            src={resolved.secondaryLogo}
+            alt=""
+            className={`ca-hw-banner-watermark mode-${resolved.secondaryMode ?? "mono"}`}
+            draggable={false}
+          />
+        )}
+      </div>
+
       <div className="ca-hw-banner-inner">
         <div className="ca-hw-banner-copy">
-          <div className="ca-hw-brand-tag">{brandLabel}</div>
+          <div className="ca-hw-brand-row">
+            <span className="ca-hw-brand-tag">{brandLabel}</span>
+            {resolved.subProduct && (
+              <span className="ca-hw-subprod-pill">{resolved.subProduct}</span>
+            )}
+          </div>
           <h2 className="ca-hw-banner-title">{title}</h2>
           {subtitle ? <div className="ca-hw-banner-sub">{subtitle}</div> : null}
           {metrics && metrics.length > 0 && (
@@ -77,7 +69,25 @@ export function HardwareBanner({
             </div>
           )}
         </div>
-        {right ? <div className="ca-hw-banner-right">{right}</div> : null}
+
+        <div className="ca-hw-banner-brandbox">
+          {resolved.logo ? (
+            <img
+              src={resolved.logo}
+              alt={resolved.brand}
+              className={`ca-hw-banner-logo mode-${resolved.logoMode}`}
+              draggable={false}
+            />
+          ) : (
+            <span className="ca-hw-banner-wordmark">
+              {resolved.wordmarkFallback ?? resolved.brand}
+            </span>
+          )}
+          {resolved.tierTag && (
+            <span className="ca-hw-banner-tier">{resolved.tierTag}</span>
+          )}
+          {right ? <div className="ca-hw-banner-right">{right}</div> : null}
+        </div>
       </div>
     </section>
   );
