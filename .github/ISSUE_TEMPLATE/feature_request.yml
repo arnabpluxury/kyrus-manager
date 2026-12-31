@@ -1,0 +1,25 @@
+name: Feature Request
+description: Suggest a new hardware tool, brand logo, benchmark scene, or system control
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What utility or workflow would this replace or improve?
+      placeholder: "e.g. Replace standalone tool X or add sensor/brand detection for Y."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      placeholder: "Describe how you want it to work inside Kyrus Manager."
+    validations:
+      required: true
+  - type: checkboxes
+    id: local
+    attributes:
+      label: Alignment check
+      options:
+        - label: Works 100% locally on Windows without requiring accounts or cloud tracking

@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a bug, crash, hardware detection issue, or benchmark glitch
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Including your Windows build and hardware specs helps us reproduce and fix it quickly.
+  - type: input
+    id: version
+    attributes:
+      label: Kyrus Manager Version
+      placeholder: "e.g. v0.6.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version & Hardware
+      placeholder: "e.g. Windows 11 24H2 · Intel i7 / NVIDIA RTX 2070"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Module / Area
+      options:
+        - Overview / Shell
+        - Storage / NTFS $MFT Scanner
+        - Benchmarks & Stress (GPU FurMark / CPU / RAM / SSD)
+        - Hardware & Specs / Sensors / DxDiag
+        - Hardware Lab
+        - Applications / Uninstaller / Activity Ring
+        - Processes / Services / Startup
+        - Disk Management / Device Manager / Bloatware Free
+        - Auto-Updater
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: What happened & steps to reproduce
+      placeholder: "Describe what you clicked, what you expected, and what actually happened."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or error details (optional)
+      placeholder: "Paste any toast error or drag screenshots here."

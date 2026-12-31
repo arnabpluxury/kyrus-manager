@@ -1,193 +1,216 @@
 <p align="center">
-  <img src="docs/readme/logo.png" width="88" alt="Kyrus Manager" />
+  <img src="docs/readme/logo.png" width="96" alt="Kyrus Manager Logo" />
 </p>
 
 <h1 align="center">Kyrus Manager</h1>
 
 <p align="center">
-  Native Windows system control center.<br />
-  Storage, processes, disks, devices, services, firewall — one local app instead of a maze of MMC consoles.
+  <strong>One native Rust Windows control center replacing 11+ scattered system, hardware &amp; benchmark utilities.</strong><br />
+  NTFS <code>$MFT</code> storage scanner · Unlocked DX12/Vulkan FurMark 3D benchmarks · CPU-Z / GPU-Z / HWMonitor / CrystalDiskInfo / DxDiag · Non-blocking uninstalls &amp; reversible deletes.
 </p>
 
 <p align="center">
-  <a href="https://github.com/arnabpluxury/kyrus-manager/stargazers"><img src="https://img.shields.io/github/stars/arnabpluxury/kyrus-manager?style=flat-square&label=stars&color=176c5b" alt="stars" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/network/members"><img src="https://img.shields.io/github/forks/arnabpluxury/kyrus-manager?style=flat-square&label=forks&color=366f9d" alt="forks" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/watchers"><img src="https://img.shields.io/github/watchers/arnabpluxury/kyrus-manager?style=flat-square&label=watchers&color=b48736" alt="watchers" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/issues"><img src="https://img.shields.io/github/issues/arnabpluxury/kyrus-manager?style=flat-square&label=issues&color=b54a4a" alt="issues" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/github/v/release/arnabpluxury/kyrus-manager?style=flat-square&label=release&color=176c5b" alt="release" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/releases"><img src="https://img.shields.io/github/downloads/arnabpluxury/kyrus-manager/total?style=flat-square&color=366f9d" alt="downloads" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Open%20Contribution-292f2d?style=flat-square" alt="license" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-b48736?style=flat-square" alt="Windows" />
+  <a href="https://github.com/arnabpluxury/kyrus-manager/stargazers"><img src="https://img.shields.io/github/stars/arnabpluxury/kyrus-manager?style=flat-square&label=Stars&color=176c5b" alt="GitHub Stars" /></a>
+  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/github/v/release/arnabpluxury/kyrus-manager?style=flat-square&label=Latest&color=176c5b" alt="Latest Release" /></a>
+  <a href="https://github.com/arnabpluxury/kyrus-manager/releases"><img src="https://img.shields.io/github/downloads/arnabpluxury/kyrus-manager/total?style=flat-square&label=Downloads&color=2b6cb0" alt="Total Downloads" /></a>
+  <a href="https://github.com/arnabpluxury/kyrus-manager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arnabpluxury/kyrus-manager/ci.yml?branch=main&style=flat-square&label=Windows%20CI" alt="Windows CI" /></a>
+  <img src="https://img.shields.io/badge/Installer-3.7%20MB%20NSIS%20%7C%205.2%20MB%20MSI-1f2937?style=flat-square" alt="Installer Size" />
+  <img src="https://img.shields.io/badge/Telemetry-Zero%20%2F%20100%25%20Local-176c5b?style=flat-square" alt="Zero Telemetry" />
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-b48736?style=flat-square" alt="Windows 10/11 x64" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Open%20Contribution-292f2d?style=flat-square" alt="License" /></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/badge/Download-MSI-176c5b?style=for-the-badge&logo=windows&logoColor=white" alt="MSI" /></a>
+  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/badge/Download%20Windows%20Setup-(NSIS%20.exe)-176c5b?style=for-the-badge&logo=windows&logoColor=white" alt="Download NSIS Setup" /></a>
   &nbsp;
-  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/badge/Download-NSIS-366f9d?style=for-the-badge&logo=windows&logoColor=white" alt="NSIS" /></a>
+  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/badge/Download%20Enterprise-(MSI)-2b6cb0?style=for-the-badge&logo=windows&logoColor=white" alt="Download MSI" /></a>
   &nbsp;
-  <a href="https://ko-fi.com/arnabimperiale"><img src="https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-fi" /></a>
+  <a href="https://ko-fi.com/arnabimperiale"><img src="https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi" /></a>
+</p>
+
+<p align="center">
+  <a href="#why-choose-kyrus-manager">Why Kyrus</a> ·
+  <a href="#visual-tour">Screenshots</a> ·
+  <a href="#unlocked-fps-native-dx12--vulkan-benchmarks">Benchmarks</a> ·
+  <a href="#built-for-trust--security">Trust &amp; Security</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#build-from-source">Build from Source</a>
 </p>
 
 ---
 
 <p align="center">
-  <img src="docs/readme/overview.png" alt="Overview / Control Center" width="920" />
+  <img src="docs/readme/hero-overview.png" alt="Kyrus Manager Overview Workbench in Obsidian Dark Mode" width="940" />
 </p>
-<p align="center"><sub>Overview — live CPU, memory, processes, drives, and at-a-glance health</sub></p>
+<p align="center"><sub><b>Overview Workbench</b> · Live Rust background telemetry thread, connected volumes, detected brand status, top live processes, and instant <code>Ctrl+K</code> command search paired with the top-bar Activity Ring.</sub></p>
 
-## Screenshots
+---
+
+## Why Choose Kyrus Manager?
+
+Power users on Windows normally have to install **a dozen separate closed-source utilities** just to understand and maintain one PC — half of them ad-supported, bundled with updaters, or trapped inside 1998 MMC dialogs.
+
+**Kyrus Manager replaces them all with one `3.7 MB`, open-source, native Rust + Win32 application** — zero accounts, zero cloud, zero background bloat, and both **Matte Obsidian Dark** and **Creamy Pearl-Stone Light** modes.
+
+| Instead of installing... | Built natively into Kyrus Manager | How Kyrus does it under the hood |
+| --- | --- | --- |
+| **WizTree / TreeSize** | **Storage &amp; Disk Treemap** | Direct NTFS `$MFT` volume reader (`\\.\C:`) with parallel Win32 `FindFirstFileExW` fallback, space prediction, and **O(1) atomic reversible deletes**. |
+| **FurMark / 3D Stress Tools** | **Native Unlocked-FPS GPU 3D Bench** | Embedded Rust `wgpu 25` (DirectX 12 &amp; Vulkan) engine with **4 heavy 3D scenes** (Donut, Knot, Mandelbulb Raymarcher, Crystal Storm), GPU-drawn OSD + trace graph, `F11` fullscreen, and **VSync bypass without altering NVIDIA/AMD settings**. |
+| **CPU-Z &amp; GPU-Z** | **Hardware &amp; Specs + GPU View** | Native CPUID instruction flags, SMBIOS CPU/Mainboard/BIOS, per-DIMM RAM SPD bars, 64-bit VRAM detection, NVML live clocks/power/fan, and **66 official auto-matched brand &amp; sub-product SVG banners** (`GeForce RTX/GTX`, `Intel Core`, `AMD Ryzen/Radeon`, `ASUS ROG`, `Samsung`, `WD_BLACK`, `Corsair`, etc.). |
+| **CrystalDiskInfo &amp; CrystalDiskMark** | **SSD SMART Health &amp; Direct-I/O Disk Bench** | Live SMART temperatures, SSD wear bars, power-on hours, error counters, plus unbuffered (`FILE_FLAG_NO_BUFFERING` / `FILE_FLAG_WRITE_THROUGH`) `SEQ1M` &amp; `RND4K` IOPS speed tests. |
+| **CPUID HWMonitor** | **Sensors &amp; Temps** | Live NVML GPU, Storage SMART, ACPI thermal zones, Battery, and optional LibreHardwareMonitor WMI bridge with session **Min / Current / Max** tracking and thermal callouts. |
+| **Cinebench / AIDA64 Memory** | **CPU Per-Core &amp; RAM Bandwidth Bench** | Pure compiled Rust (`std::hint::black_box`) single-core, Win32 `SetThreadAffinityMask` per-core, and multi-core scoring + 256 MiB DRAM Read/Write/Copy (GB/s) &amp; 32 MiB pointer-chasing latency (ns). |
+| **Windows Task Manager / Services** | **Processes, Services, Startup &amp; Scheduler** | Native Win32 SCM (`OpenSCManagerW`), `NtSuspendProcess` / `NtResumeProcess`, end process tree, priority control, startup registry editor, and Task Scheduler control. |
+| **DxDiag** | **DxDiag View** | DirectX 12, WDDM display adapter modes, driver dates, audio devices, and Windows build summary in one panel. |
+| **Revo Uninstaller / Debloaters** | **Applications &amp; Bloatware Free** | Windows Settings-grade transparent PNG app icons, quiet multi-app uninstallers tracked by PID (Pause / Resume / Stop from top-bar Activity Ring), and transparent AppX / OEM / Defender / telemetry audit. |
+| **UFO Test / Dead-Pixel / TCPView / BatteryInfoView** | **Hardware Lab** | Live `rAF` Refresh Rate (Hz) verifier, fullscreen Dead-Pixel cycler, UFO motion clarity strip, native Rust TCP/ICMP Ping &amp; Jitter monitor, active Listening Ports inspector, and Battery wear/cycle health. |
+
+---
+
+## Visual Tour
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/processes.png" alt="Processes" />
-      <p align="center"><b>Processes</b><br /><sub>End task / tree · suspend · priority · full paths</sub></p>
+      <img src="docs/readme/gpu-brands.png" alt="GPU view with official GeForce RTX logo banner" />
+      <p align="center"><b>GPU &amp; Graphics (GPU-Z Class)</b><br /><sub>Auto-matched official sub-product banners (GeForce RTX/GTX, Radeon RX, Intel Arc) &amp; live NVML utilization/VRAM bars.</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/readme/performance.png" alt="Performance" />
-      <p align="center"><b>Performance</b><br /><sub>Live charts for CPU, memory, and I/O</sub></p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/readme/services.png" alt="Services" />
-      <p align="center"><b>Services</b><br /><sub>Icons · start/stop/restart · startup type · paths</sub></p>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/readme/apps.png" alt="Applications" />
-      <p align="center"><b>Applications</b><br /><sub>Installed apps with icons and quiet uninstall</sub></p>
+      <img src="docs/readme/hardware-cpu.png" alt="Hardware & Specs CPU-Z view" />
+      <p align="center"><b>Hardware &amp; Specs (CPU-Z · RAM · Mobo)</b><br /><sub>Core/thread topology, clocks, L2/L3 cache, native CPUID instruction flags, RAM SPD bars &amp; BIOS firmware.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/disk-manager.png" alt="Disk Management" />
-      <p align="center"><b>Disk Management</b><br /><sub>Disks, partitions, volumes · online/offline · letters</sub></p>
+      <img src="docs/readme/hardware-ssd-cream.png" alt="CrystalDiskInfo SMART Health in Creamy Pearl-Stone Light Mode" />
+      <p align="center"><b>SSD &amp; SMART Health · Creamy Pearl-Stone Light Mode</b><br /><sub>Instant Obsidian Dark ↔ Creamy Light theme toggle with real vendor marks (Samsung, WD_BLACK, Crucial, SK hynix) &amp; life bars.</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/readme/admin-console.png" alt="Admin Console" />
-      <p align="center"><b>Admin Console</b><br /><sub>Win+X tools with live Event Viewer &amp; power plans</sub></p>
+      <img src="docs/readme/benchmarks-furmark.png" alt="Native Unlocked-FPS DX12/Vulkan FurMark 3D Benchmarks" />
+      <p align="center"><b>Unlocked-FPS FurMark 3D &amp; System Benchmarks</b><br /><sub>4 native DX12/Vulkan heavy 3D scenes, fullscreen F11, live GPU OSD, plus CPU Per-Core, RAM GB/s &amp; Direct-I/O SSD tests.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/control.png" alt="Control Center" />
-      <p align="center"><b>Control Center</b><br /><sub>80+ Settings / MMC / diagnostics launchers</sub></p>
+      <img src="docs/readme/sensors-activity-ring.png" alt="HWMonitor Sensors & Top-Bar Activity Ring Popover" />
+      <p align="center"><b>Sensors &amp; Temps + Top-Bar Activity Ring</b><br /><sub>HWMonitor Min/Current/Max tables paired with the top-bar progress ring to <b>Pause, Resume, Stop, or Revert (Undo)</b> background jobs from any screen.</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/readme/bloatware.png" alt="Bloatware Free" />
-      <p align="center"><b>Bloatware Free</b><br /><sub>AppX · provisioned OEM · threats · noisy services</sub></p>
+      <img src="docs/readme/hardware-lab.png" alt="Hardware Lab Monitor & Network Diagnostics" />
+      <p align="center"><b>Hardware Lab</b><br /><sub>Live Refresh Rate (Hz) verifier, fullscreen Dead-Pixel tester, UFO ghosting strip, Ping/Jitter, Listening Ports &amp; Battery wear.</sub></p>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/readme/scan-progress.jpg" alt="Deep storage scan progress" width="820" />
+  <img src="docs/readme/control-center.png" alt="Control Center with 80+ Windows Launchers" width="820" />
 </p>
-<p align="center"><sub>Deep scans and deletes use a dimmed overlay with live percent, counts, and bytes — window stays draggable</sub></p>
+<p align="center"><sub><b>Control Center</b> · 80+ categorized Windows Settings, MMC snap-ins, Win+X tools, and diagnostics launchers — all searchable via <code>Ctrl+K</code>.</sub></p>
 
-## What it does
+---
 
-Windows already has Task Manager, Disk Management, Device Manager, Event Viewer, and Services. They work — but they are scattered, dated, and often hide detail behind elevation prompts.
+## Unlocked-FPS Native DX12 / Vulkan Benchmarks
 
-Kyrus Manager keeps that work on one machine, in one cream-glass shell: real recursive folder sizes, transparent bloatware reasons, and actions that report what they did. No account. No cloud. Release builds request Administrator so protected volumes and services are reachable.
+Every single benchmark in Kyrus Manager executes **100% real hardware workloads** — zero pre-written scores, zero simulated metrics, and zero WebView 60 FPS throttling.
 
-Built with **Tauri 2 · React · TypeScript · Rust**.
+- **How VSync Is Bypassed Safely:** Instead of touching your NVIDIA Control Panel or AMD Adrenalin global settings, `kyrus-manager.exe --gpu-bench` launches an isolated native **`wgpu 25` (DirectX 12 / Vulkan)** window that renders full exact-resolution (`720p`, `1080p`, `1440p`, `3440×1440`, `4K UHD`) offscreen frames synced via real GPU hardware fences (`queue.on_submitted_work_done`), while blitting the live preview + GPU-rendered FurMark OSD smoothly to your screen.
+- **Live On-Screen Display (OSD) Inside the 3D Window:** Big live FPS readout, Avg / Min / Max / 1% Low / 0.1% Low, Frame Time (ms), GPU Temp / Max / Cutoff, Power W / Limit, Core Clock MHz, Fan %, VRAM MiB, and a live rolling **FPS + Temperature dual-trace graph**.
+- **In-Window Hotkeys:** `F11` Fullscreen · `1`–`4` Switch heavy scenes live · `H` / `Space` Toggle HUD · `Esc` Stop &amp; return score.
+- **Verified Real Hardware Run (`NVIDIA GeForce RTX 2070` · `1920×1080` · `FurMark 2 Knot` · 48 Fur Shells · Vulkan):**
+  - **`100.0%` GPU Utilization** · **`173.8 W / 175 W` TDP** (`174.5 W` peak) · **`1,845 MHz`** core boost
+  - **`303.2 FPS` Avg** (`202.4 FPS` 1% Low · `3.13 ms` avg frame time · `18,194` Score)
 
-| Area | Capabilities |
-| --- | --- |
-| Storage | Deep recursive sizes, drive reconciliation, reclaim prediction, delete with progress |
-| Disks | Physical disks / partitions / volumes, online·offline, read-only, letters, GPT init |
-| Task Manager | Processes (suspend, end tree, priority), Performance, GPU, Services with icons |
-| Admin Console | Power plans, Event logs, System About, Devices, Network adapters |
-| Bloatware Free | AppX + provisioned packages + Defender hits + telemetry-ish services |
-| Shell | Instant light / dark, preferences, hidden PowerShell (no console flash) |
+---
+
+## Built for Trust &amp; Security
+
+Running an elevated Windows system utility requires **earned trust**. Here is exactly how Kyrus Manager protects your machine and stays 100% auditable:
+
+- **100% Local &amp; Zero Telemetry:** No user accounts, no analytics SDKs, no crash uploaders, no adware, and no background services left running after you close the app.
+- **Single Auditable Outbound Endpoint:** The only network call Kyrus Manager makes on its own is a read-only HTTPS `GET` via native Windows WinHTTP to `api.github.com/repos/arnabpluxury/kyrus-manager/releases/latest` to check whether a newer GitHub Release exists. Updates are **never** downloaded or installed without your explicit click. Audit the full 180 lines yourself in [`src-tauri/src/updater.rs`](src-tauri/src/updater.rs).
+- **Reversible Atomic Deletes:** Deleting files or folders on the same volume stages them atomically in `<Drive>:\.kyrus-trash\<job-id>\` so you can click **Revert** directly inside the top-bar Activity Ring if you change your mind.
+- **Thermal Safety Cutoff Watchdog:** GPU &amp; CPU stress tests continuously monitor live NVML temperatures and automatically halt workloads at your chosen cutoff (`82°C`, `86°C`, or `90°C`).
+- **Explicit Confirmations for Every Destructive Action:** Bloatware removal, disk offline/GPT init, service stops, and deletions always explain *why* an item is flagged and require confirmation.
+- **Why Administrator Access Is Requested:** Release builds prompt via UAC so native Win32 APIs can read raw NTFS `$MFT` records (`\\.\C:`), control Windows Services, query full Storage SMART reliability counters, and remediate provisioned OEM packages. Every native call lives cleanly inside [`src-tauri/src/`](src-tauri/src/).
+
+See [SECURITY.md](SECURITY.md) for the complete security audit guide and responsible disclosure policy.
+
+---
 
 ## Install
 
-Latest packages: [Releases](https://github.com/arnabpluxury/kyrus-manager/releases/latest)
+Download the latest signed-free open-source Windows x64 installer directly from [GitHub Releases](https://github.com/arnabpluxury/kyrus-manager/releases/latest):
 
-| Asset | Notes |
-| --- | --- |
-| `Kyrus Manager_*_x64_en-US.msi` | Windows Installer |
-| `Kyrus Manager_*-setup.exe` | NSIS wizard |
+| Installer | Size | Best For |
+| --- | --- | --- |
+| **`Kyrus Manager_*_x64-setup.exe`** | ~3.7 MB | Fast NSIS wizard install for personal Windows 10/11 PCs |
+| **`Kyrus Manager_*_x64_en-US.msi`** | ~5.2 MB | Standard Windows Installer package / enterprise deployment |
 
-x64 only. Prefer elevated installs for full disk and service access.
+> **Note on Windows SmartScreen:** Because Kyrus Manager is an independent open-source project without a paid EV code-signing certificate yet, Windows SmartScreen may show *"Windows protected your PC"* on first launch. You can verify the SHA-256 hash on the Release page, inspect our [Windows CI build](https://github.com/arnabpluxury/kyrus-manager/actions/workflows/ci.yml), or compile directly from source in under 5 minutes below.
 
-## Develop
+---
+
+## Architecture &amp; Tech Stack
+
+| Layer | Technology | Purpose |
+| --- | --- | --- |
+| **Desktop Core** | **Rust** + **Tauri v2** | Sub-millisecond native Win32 APIs, async `spawn_blocking` workers, zero Electron RAM bloat |
+| **3D GPU Benchmark** | **`wgpu 25`** (DirectX 12 / Vulkan) + **`winit 0.30`** | Native unlocked-FPS 3D FurMark scenes &amp; GPU-rendered OSD |
+| **Windows Native APIs** | `windows` 0.61 crate | Direct NTFS `$MFT`, Win32 SCM, `NtSuspendProcess`, Registry readers, `FindFirstFileExW`, WinHTTP |
+| **Frontend UI** | **React 19** · **TypeScript** · **Vite 6** | Recessed borderless Obsidian &amp; Creamy Pearl-Stone console, Phosphor Duotone icons, 66 official brand SVGs |
+
+---
+
+## Build from Source
+
+Requires **Windows 10/11 x64**, **Node.js 20+**, **Rust (stable MSVC toolchain)**, and **Visual Studio C++ Build Tools**.
 
 ```bash
+git clone https://github.com/arnabpluxury/kyrus-manager.git
+cd kyrus-manager
 npm install
+
+# Run in development mode
 npm run tauri:dev
-```
 
-Fresh installers (clears previous MSI/NSIS first):
-
-```bash
+# Build fresh production MSI & NSIS installers
 npm run tauri:build:fresh
 ```
 
-Requires Node 20+, Rust, Windows 10/11, and WebView2.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full module map, architecture guidelines, and PR checklist.
 
-## Project pulse
+---
 
-These charts update automatically as stars, commits, and traffic change.
+## Project Pulse
 
 <p align="center">
   <a href="https://star-history.com/#arnabpluxury/kyrus-manager&Date">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=arnabpluxury/kyrus-manager&type=Date&theme=dark" />
-      <img src="https://api.star-history.com/chart?repos=arnabpluxury/kyrus-manager&type=Date" alt="Star history" width="820" />
+      <img src="https://api.star-history.com/chart?repos=arnabpluxury/kyrus-manager&type=Date" alt="Kyrus Manager Star History" width="820" />
     </picture>
   </a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/arnabpluxury/kyrus-manager">
-    <img src="https://github-readme-stats.vercel.app/api/pin/?username=arnabpluxury&repo=kyrus-manager&theme=default&hide_border=true&bg_color=f5f1e8&title_color=176c5b&icon_color=366f9d&text_color=292f2d" alt="Repo card" />
-  </a>
-  <a href="https://github.com/arnabpluxury">
-    <img src="https://github-readme-stats.vercel.app/api?username=arnabpluxury&show_icons=true&theme=default&hide_border=true&bg_color=f5f1e8&title_color=176c5b&icon_color=366f9d&text_color=292f2d&include_all_commits=true" alt="GitHub stats" height="165" />
-  </a>
-</p>
+---
 
-<p align="center">
-  <img src="https://github-readme-stats.vercel.app/api/top-langs/?username=arnabpluxury&layout=compact&theme=default&hide_border=true&bg_color=f5f1e8&title_color=176c5b&text_color=292f2d" alt="Top languages" />
-</p>
+## Support &amp; Community
 
-<p align="center">
-  <a href="https://starchart.cc/arnabpluxury/kyrus-manager">
-    <img src="https://starchart.cc/arnabpluxury/kyrus-manager.svg" alt="Starchart" width="820" />
-  </a>
-</p>
-
-## Support
-
-If Kyrus Manager saves you time, you can support development here:
+If Kyrus Manager saves you from installing a dozen bloated PC utilities, **drop a star** ⭐ to help other Windows power users discover it — or support ongoing development on Ko-fi:
 
 <p align="center">
   <a href="https://ko-fi.com/arnabimperiale"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi" /></a>
 </p>
 
-Same Ko-fi as [Agentic Dev Prompts](https://github.com/arnabpluxury/Agentic-Dev-Prompts). Optional — the app stays free under the project license.
-
-## Contributing
-
-Keep the cream-glass language, prefer real Windows APIs, and run long work on the progress overlay.  
-
-If you modify the project and distribute those changes — or use them commercially — publish the modified sources. See [TERMS.md](TERMS.md).
-
-## License
-
-**Kyrus Manager Source License (Open Contribution)** — personal / non-commercial use is fine; shared or commercial modifications must be open-sourced. Full text: [LICENSE](LICENSE).
+Optional — Kyrus Manager remains free and open source under the **Kyrus Manager Source License (Open Contribution)**. Personal &amp; non-commercial use is free; distributed or commercial modifications must be shared as open source under the same license. See [LICENSE](LICENSE) and [TERMS.md](TERMS.md).
 
 ---
 
 <p align="center">
-  <a href="https://github.com/arnabpluxury/kyrus-manager/issues">Issues</a>
-  ·
-  <a href="https://github.com/arnabpluxury/kyrus-manager/releases">Releases</a>
-  ·
-  <a href="https://ko-fi.com/arnabimperiale">Ko-fi</a>
-  ·
+  <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest">Releases</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/arnabpluxury/kyrus-manager/issues">Issues</a> ·
   <a href="TERMS.md">Terms</a>
 </p>
