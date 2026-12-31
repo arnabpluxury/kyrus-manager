@@ -525,6 +525,51 @@ export type StressStatus = {
   totalGops: number;
 };
 
+export type NativeGpuBenchConfig = {
+  scene: "furmark-donut" | "furmark-knot" | "raymarch-cathedral" | "geometry-storm";
+  width: number;
+  height: number;
+  fullscreen: boolean;
+  durationSec: number | null;
+  api: "auto" | "dx12" | "vulkan";
+  thermalCutoffC: number;
+  furShells?: number;
+};
+
+export type NativeGpuBenchTick = {
+  eventType: string;
+  scene: string;
+  api: string;
+  adapterName: string;
+  presentMode: string;
+  width: number;
+  height: number;
+  fullscreen: boolean;
+  fps: number;
+  avgFps: number;
+  minFps: number;
+  maxFps: number;
+  onePercentLow: number;
+  pointOnePercentLow: number;
+  frameTimeMs: number;
+  frames: number;
+  elapsedSec: number;
+  durationSec?: number | null;
+  score: number;
+  gpuTempC?: number | null;
+  peakTempC?: number | null;
+  gpuLoadPct?: number | null;
+  powerW?: number | null;
+  powerLimitW?: number | null;
+  peakPowerW?: number | null;
+  clockMhz?: number | null;
+  peakClockMhz?: number | null;
+  vramUsedMb?: number | null;
+  vramTotalMb?: number | null;
+  fanPct?: number | null;
+  thermalCutoffTripped: boolean;
+};
+
 export type PingResult = {
   host: string;
   label: string;

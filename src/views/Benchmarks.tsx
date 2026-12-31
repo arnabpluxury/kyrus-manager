@@ -1,14 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
+  CornersOut,
   Cpu,
+  Cube,
   Fire,
   Flame,
   Gauge,
   HardDrives,
+  Lightning,
   Memory,
   Play,
   ShieldCheck,
+  Sparkle,
+  Spiral,
   Stop,
+  Thermometer,
   Trophy,
 } from "@phosphor-icons/react";
 import { api } from "../lib/api";
@@ -19,6 +26,8 @@ import type {
   DiskBenchResult,
   DriveInfo,
   GpuInfo,
+  NativeGpuBenchConfig,
+  NativeGpuBenchTick,
   NvidiaGpu,
   RamBenchResult,
   StressStatus,
@@ -27,12 +36,6 @@ import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/Button";
 import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
-import {
-  GPU_PRESETS,
-  GpuBenchCanvas,
-  type GpuBenchStats,
-  type GpuPreset,
-} from "../components/GpuBenchCanvas";
 import { HardwareBanner } from "../components/HardwareBanner";
 import { Meter } from "../components/Meter";
 import { Panel } from "../components/Panel";
@@ -42,14 +45,61 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 type BenchTab = "gpu" | "cpu" | "ram" | "disk" | "stress";
 
+type GpuSceneDef = {
+  id: NativeGpuBenchConfig["scene"];
+  title: string;
+  tag: string;
+  loadNote: string;
+  desc: string;
+};
+
+const GPU_SCENES: GpuSceneDef[] = [
+  {
+    id: "furmark-donut",
+    title: "FurMark Donut",
+    tag: "Classic TDP Torture",
+    loadNote: "40–64 Fur Shells · 655K–1.05M Tris",
+    desc: "Iconic volumetric extruded furry torus over animated plasma vortex. Drives peak GPU power & thermals.",
+  },
+  {
+    id: "furmark-knot",
+    title: "FurMark 2 Knot",
+    tag: "Extreme Overdraw",
+    loadNote: "40–64 Fur Shells · 845K–1.35M Tris",
+    desc: "High-poly (p=2,q=3) trefoil torus-knot wrapped in volumetric fur shells with heavy self-occlusion.",
+  },
+  {
+    id: "raymarch-cathedral",
+    title: "Fractal Raymarch",
+    tag: "100% Shader ALU",
+    loadNote: "88-Step 3D Mandelbulb · Full-Res",
+    desc: "Pure FP32 signed-distance fractal raymarcher with PBR lighting. Saturates shader cores & register files.",
+  },
+  {
+    id: "geometry-storm",
+    title: "Geometry Storm",
+    tag: "Raster & ROP Load",
+    loadNote: "42,000 Instanced Crystals · 1.5M Verts",
+    desc: "Swarm of 42,000 metallic PBR crystals orbiting dual lights. Stresses triangle setup, depth & ROPs.",
+  },
+];
+
+const RES_PRESETS = [
+  { id: "720p", label: "720p", width: 1280, height: 720 },
+  { id: "1080p", label: "1080p FHD", width: 1920, height: 1080 },
+  { id: "1440p", label: "1440p QHD", width: 2560, height: 1440 },
+  { id: "uwqhd", label: "3440×1440 UW", width: 3440, height: 1440 },
+  { id: "4k", label: "4K UHD", width: 3840, height: 2160 },
+];
+
 type SavedBenchHistory = {
-  gpu?: { score: number; avgFps: number; preset: string; at: string };
+  gpuRuns?: (NativeGpuBenchTick & { at: string })[];
   cpu?: CpuBenchResult & { at: string };
   ram?: RamBenchResult & { at: string };
   disk?: DiskBenchResult & { at: string };
 };
 
-const STORAGE_KEY = "kyrus.bench.history.v1";
+const STORAGE_KEY = "kyrus.bench.history.v2";
 
 function loadHistory(): SavedBenchHistory {
   try {
@@ -67,6 +117,19 @@ function saveHistory(next: SavedBenchHistory) {
   }
 }
 
+function SceneIcon({ id }: { id: GpuSceneDef["id"] }) {
+  switch (id) {
+    case "furmark-donut":
+      return <Flame size={17} weight="duotone" />;
+    case "furmark-knot":
+      return <Spiral size={17} weight="duotone" />;
+    case "raymarch-cathedral":
+      return <Sparkle size={17} weight="duotone" />;
+    case "geometry-storm":
+      return <Cube size={17} weight="duotone" />;
+  }
+}
+
 export default function BenchmarksView({ notify }: Props) {
   const { perf } = useTelemetry();
   const [tab, setTab] = useState<BenchTab>("gpu");
@@ -75,12 +138,17 @@ export default function BenchmarksView({ notify }: Props) {
   const [gpus, setGpus] = useState<GpuInfo[]>(() => getCached("gpus") ?? []);
   const [nvidia, setNvidia] = useState<NvidiaGpu | null>(null);
 
-  // GPU FurMark-class benchmark state
-  const [gpuPreset, setGpuPreset] = useState<GpuPreset>(GPU_PRESETS[1]);
-  const [gpuRunning, setGpuRunning] = useState(false);
-  const [gpuDuration, setGpuDuration] = useState<number | null>(30);
-  const [gpuStats, setGpuStats] = useState<GpuBenchStats | null>(null);
+  // Native Unlocked-FPS FurMark (DX12 / Vulkan) settings
+  const [scene, setScene] = useState<NativeGpuBenchConfig["scene"]>("furmark-donut");
+  const [resId, setResId] = useState("1080p");
+  const [gfxApi, setGfxApi] = useState<NativeGpuBenchConfig["api"]>("auto");
+  const [fullscreen, setFullscreen] = useState(true);
+  const [furShells, setFurShells] = useState(40);
   const [thermalCutoff, setThermalCutoff] = useState(86);
+  const [gpuRunning, setGpuRunning] = useState(false);
+  const [gpuTick, setGpuTick] = useState<NativeGpuBenchTick | null>(
+    () => loadHistory().gpuRuns?.[0] ?? null,
+  );
   const [thermalTripped, setThermalTripped] = useState(false);
 
   // CPU / RAM / Disk real native Rust benchmark state
@@ -92,15 +160,18 @@ export default function BenchmarksView({ notify }: Props) {
   const [diskRunning, setDiskRunning] = useState(false);
   const [diskRes, setDiskRes] = useState<DiskBenchResult | null>(() => loadHistory().disk ?? null);
 
-  // Safe CPU + GPU stress test state
+  // Safe CPU stress test state
   const [stress, setStress] = useState<StressStatus | null>(null);
   const [stressThreads, setStressThreads] = useState<number>(4);
 
   useEffect(() => {
-    api.drives().then((d) => {
-      setDrives(d);
-      if (d[0]) setDiskDrive(d[0].mountPoint);
-    }).catch(() => undefined);
+    api
+      .drives()
+      .then((d) => {
+        setDrives(d);
+        if (d[0]) setDiskDrive(d[0].mountPoint);
+      })
+      .catch(() => undefined);
     api.gpus().then(setGpus).catch(() => undefined);
     api.cpuStressStatus().then(setStress).catch(() => undefined);
   }, []);
@@ -109,7 +180,26 @@ export default function BenchmarksView({ notify }: Props) {
     if (perf?.cpuCores) setStressThreads(perf.cpuCores);
   }, [perf?.cpuCores]);
 
-  // Live NVML + Stress watchdog polling
+  // Listen to live telemetry streamed from the native unlocked-FPS DX12/Vulkan FurMark process
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void listen<NativeGpuBenchTick>("gpu-bench-tick", (ev) => {
+      if (!alive) return;
+      setGpuTick(ev.payload);
+      if (ev.payload.thermalCutoffTripped) {
+        setThermalTripped(true);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, []);
+
+  // Poll NVML sensors when idle or running CPU stress
   useEffect(() => {
     const poll = () => {
       api
@@ -118,8 +208,7 @@ export default function BenchmarksView({ notify }: Props) {
           const g = n.gpus?.[0] ?? null;
           setNvidia(g);
           const temp = g?.temperature ? Number(g.temperature) : null;
-          if (temp != null && temp >= thermalCutoff && (gpuRunning || stress?.active)) {
-            setGpuRunning(false);
+          if (temp != null && temp >= thermalCutoff && stress?.active) {
             setThermalTripped(true);
             api.stopCpuStress().then(setStress).catch(() => undefined);
             notify(`Thermal safety cutoff triggered at ${temp}°C. Stress test stopped automatically.`);
@@ -131,11 +220,10 @@ export default function BenchmarksView({ notify }: Props) {
       }
     };
     poll();
-    const id = window.setInterval(poll, 1200);
+    const id = window.setInterval(poll, 1400);
     return () => window.clearInterval(id);
-  }, [gpuRunning, stress?.active, thermalCutoff, notify]);
+  }, [stress?.active, thermalCutoff, notify]);
 
-  // Stop CPU stress safely if user leaves view
   useEffect(() => {
     return () => {
       api.stopCpuStress().catch(() => undefined);
@@ -143,25 +231,43 @@ export default function BenchmarksView({ notify }: Props) {
   }, []);
 
   const primaryGpu = gpus.find((g) => g.vendor === "NVIDIA" || g.vendor === "AMD") ?? gpus[0];
+  const activeRes = RES_PRESETS.find((r) => r.id === resId) ?? RES_PRESETS[1];
 
-  const handleGpuComplete = useCallback(
-    (finalStats: GpuBenchStats) => {
+  const launchNativeGpu = async (durationSec: number | null) => {
+    if (gpuRunning) return;
+    setGpuRunning(true);
+    setThermalTripped(false);
+    try {
+      const finalRes = await api.runNativeGpuBenchmark({
+        scene,
+        width: activeRes.width,
+        height: activeRes.height,
+        fullscreen,
+        durationSec,
+        api: gfxApi,
+        thermalCutoffC: thermalCutoff,
+        furShells,
+      });
+      setGpuTick(finalRes);
+      if (finalRes.thermalCutoffTripped) {
+        setThermalTripped(true);
+        notify(`Thermal cutoff stopped GPU test safely at ${finalRes.peakTempC ?? thermalCutoff}°C`);
+      } else {
+        const entry = { ...finalRes, at: new Date().toLocaleTimeString([], { hour12: false }) };
+        const prevRuns = history.gpuRuns ?? [];
+        const next: SavedBenchHistory = { ...history, gpuRuns: [entry, ...prevRuns].slice(0, 8) };
+        setHistory(next);
+        saveHistory(next);
+        notify(
+          `GPU Benchmark complete: ${finalRes.score.toLocaleString()} pts · Avg ${finalRes.avgFps} FPS (1% Low ${finalRes.onePercentLow})`,
+        );
+      }
+    } catch (e) {
+      notify(String(e));
+    } finally {
       setGpuRunning(false);
-      const next: SavedBenchHistory = {
-        ...history,
-        gpu: {
-          score: finalStats.score,
-          avgFps: finalStats.avgFps,
-          preset: gpuPreset.label,
-          at: new Date().toLocaleTimeString([], { hour12: false }),
-        },
-      };
-      setHistory(next);
-      saveHistory(next);
-      notify(`GPU Benchmark complete: ${finalStats.score.toLocaleString()} pts (${finalStats.avgFps} FPS avg)`);
-    },
-    [gpuPreset.label, history, notify],
-  );
+    }
+  };
 
   const runCpu = async () => {
     if (cpuRunning) return;
@@ -214,7 +320,18 @@ export default function BenchmarksView({ notify }: Props) {
     }
   };
 
-  // Industry reference tier comparison bars (explicitly labeled as Reference Tiers vs Your Measured Score)
+  const gpuCompare = useMemo(() => {
+    const mine = gpuTick?.score ?? 0;
+    const rows = [
+      { label: `Your Measured GPU (${gpuTick?.adapterName ?? primaryGpu?.name ?? "GPU"})`, value: mine, mine: true },
+      { label: "Reference Tier · Entry 1080p GPU", value: 3600, mine: false },
+      { label: "Reference Tier · Midrange RTX / RX", value: 7500, mine: false },
+      { label: "Reference Tier · Enthusiast 4K Class", value: 14500, mine: false },
+    ].filter((r) => !r.mine || r.value > 0);
+    const maxVal = Math.max(1, ...rows.map((r) => r.value));
+    return rows.map((r) => ({ ...r, pct: Math.min(100, (r.value / maxVal) * 100) }));
+  }, [gpuTick, primaryGpu?.name]);
+
   const cpuCompare = useMemo(() => {
     const mine = cpuRes?.multiCoreScore ?? 0;
     const rows = [
@@ -244,13 +361,15 @@ export default function BenchmarksView({ notify }: Props) {
     return Math.max(1, ...cpuRes.perCore.map((c) => c.score));
   }, [cpuRes]);
 
+  const latestGpuScore = gpuTick?.score ?? history.gpuRuns?.[0]?.score;
+
   return (
     <div className="view">
       <ViewHead
         title="Benchmarks & Stress"
-        subtitle="100% real-time native Rust & WebGL2 GPU benchmarks with live thermal safety guard and zero simulated scores."
+        subtitle="Unlocked-FPS native DX12 / Vulkan FurMark 3D engine & native Rust CPU, RAM, and Direct-I/O SSD benchmarks."
       >
-        {history.gpu && <Chip tone="safe">GPU {history.gpu.score.toLocaleString()}</Chip>}
+        {latestGpuScore ? <Chip tone="safe">GPU {latestGpuScore.toLocaleString()}</Chip> : null}
         {cpuRes && <Chip tone="safe">CPU {cpuRes.multiCoreScore.toLocaleString()}</Chip>}
         {ramRes && <Chip tone="safe">RAM {ramRes.readGbps} GB/s</Chip>}
         {diskRes && <Chip tone="safe">SSD {diskRes.seqReadMbps} MB/s</Chip>}
@@ -259,7 +378,7 @@ export default function BenchmarksView({ notify }: Props) {
       <div className="ca-subtabs" role="tablist" aria-label="Benchmark modules">
         {(
           [
-            ["gpu", "GPU 3D · FurMark"],
+            ["gpu", "GPU 3D · Native FurMark"],
             ["cpu", "CPU · Per-Core & Multi"],
             ["ram", "RAM · Bandwidth & ns"],
             ["disk", "Storage · CrystalDiskMark"],
@@ -297,136 +416,273 @@ export default function BenchmarksView({ notify }: Props) {
         <>
           <HardwareBanner
             kind="gpu"
-            brandHint={`${primaryGpu?.vendor ?? ""} ${primaryGpu?.name ?? gpuStats?.renderer ?? ""}`}
-            brandLabel="Real-Time WebGL2 Raymarcher · FurMark Class"
-            title={primaryGpu?.name ?? gpuStats?.renderer ?? "Graphics Processor"}
-            subtitle="Volumetric 64-step furry torus shader with live FPS, 1% low frame pacing, and NVML thermal protection."
+            brandHint={`${primaryGpu?.vendor ?? ""} ${primaryGpu?.name ?? gpuTick?.adapterName ?? ""}`}
+            brandLabel="Native DirectX 12 / Vulkan Engine · Unlocked VSync (PresentMode::Immediate)"
+            title={gpuTick?.adapterName || primaryGpu?.name || "Discrete Graphics Processor"}
+            subtitle="Launches a dedicated native 3D benchmark window with FurMark OSD overlay, live FPS/Temp trace graph, and F11 fullscreen without touching NVIDIA Control Panel settings."
             metrics={[
-              { label: "Preset", value: gpuPreset.label },
-              { label: "GPU Temp", value: nvidia?.temperature ? `${nvidia.temperature}°C` : "Monitoring" },
-              { label: "Power", value: nvidia?.powerDraw ? `${nvidia.powerDraw} W` : "-" },
-              { label: "Safety Cutoff", value: `${thermalCutoff}°C` },
+              { label: "VSync", value: "OFF (Swapchain Only)" },
+              { label: "API", value: gfxApi === "auto" ? "DX12 / Vulkan" : gfxApi.toUpperCase() },
+              { label: "Target", value: `${activeRes.width}×${activeRes.height}${fullscreen ? " FS" : ""}` },
+              { label: "GPU Temp", value: (gpuTick?.gpuTempC ?? nvidia?.temperature) ? `${Math.round(Number(gpuTick?.gpuTempC ?? nvidia?.temperature))}°C` : "Live" },
             ]}
           />
 
-          <div className="split" style={{ gridTemplateColumns: "minmax(0, 1.35fr) minmax(300px, 0.9fr)" }}>
-            <Panel
-              title="Live 3D GPU Shader Viewport"
-              extra={
+          <Callout tone="info" title="Unlocked Framerate (No 60 FPS WebView Cap) · Driver Settings Untouched">
+            This benchmark runs on a native Rust wgpu DirectX 12 / Vulkan swapchain with PresentMode::Immediate so FPS
+            runs completely uncapped (100+ / 300+ FPS) strictly inside the benchmark window while keeping all your
+            NVIDIA / AMD global settings intact. Inside the 3D window press F11 for Fullscreen, 1-4 to switch heavy
+            scenes live, H to toggle the FurMark HUD, or Esc to stop.
+          </Callout>
+
+          <Panel
+            title="1. Select Heavy 3D Benchmark Scene"
+            extra={<Chip tone="safe">4 Native 3D Scenes</Chip>}
+          >
+            <div className="grid-cards" style={{ marginBottom: 0 }}>
+              {GPU_SCENES.map((s) => {
+                const active = scene === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`stat-card ca-scene-card${active ? " is-selected" : ""}`}
+                    onClick={() => setScene(s.id)}
+                    disabled={gpuRunning}
+                  >
+                    <div className="stat-top">
+                      <div className="label">{s.tag}</div>
+                      <span className={`icon-well${active ? " cpu" : ""}`}>
+                        <SceneIcon id={s.id} />
+                      </span>
+                    </div>
+                    <div className="value" style={{ fontSize: 17, marginTop: 8 }}>
+                      {s.title}
+                    </div>
+                    <div className="mono" style={{ fontSize: 11.5, color: "var(--ca-ok)", marginTop: 4 }}>
+                      {s.loadNote}
+                    </div>
+                    <div className="sub" style={{ marginTop: 6 }}>
+                      {s.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Panel>
+
+          <Panel
+            title="2. Configure Resolution, API & FurMark Launch"
+            extra={
+              <Chip tone={gpuRunning ? "warn" : "neutral"}>
+                {gpuRunning ? `Running · ${gpuTick?.fps ?? 0} FPS live` : "Ready to launch"}
+              </Chip>
+            }
+          >
+            <div className="ca-bench-controls">
+              <div className="ca-bench-ctrl-row">
+                <span className="ca-bench-ctrl-lbl">Resolution</span>
                 <div className="toolbar" style={{ gap: 6 }}>
-                  {GPU_PRESETS.map((p) => (
+                  {RES_PRESETS.map((r) => (
                     <Button
-                      key={p.id}
+                      key={r.id}
                       className="compact"
-                      variant={gpuPreset.id === p.id ? "primary" : "default"}
+                      variant={resId === r.id ? "primary" : "default"}
                       disabled={gpuRunning}
-                      onClick={() => setGpuPreset(p)}
+                      onClick={() => setResId(r.id)}
                     >
-                      {p.id.toUpperCase()}
+                      {r.label}
                     </Button>
                   ))}
                 </div>
-              }
-            >
-              <GpuBenchCanvas
-                running={gpuRunning}
-                preset={gpuPreset}
-                durationSec={gpuDuration}
-                onStats={setGpuStats}
-                onComplete={handleGpuComplete}
-              />
+              </div>
 
-              <div className="toolbar" style={{ marginTop: 14, justifyContent: "space-between" }}>
-                <div className="toolbar" style={{ gap: 8 }}>
-                  <Button
-                    variant="primary"
-                    disabled={gpuRunning}
-                    onClick={() => {
-                      setThermalTripped(false);
-                      setGpuDuration(30);
-                      setGpuRunning(true);
-                    }}
-                  >
-                    <Play size={15} weight="fill" />
-                    Run 30s Benchmark
-                  </Button>
-                  <Button
-                    disabled={gpuRunning}
-                    onClick={() => {
-                      setThermalTripped(false);
-                      setGpuDuration(null);
-                      setGpuRunning(true);
-                    }}
-                  >
-                    <Flame size={15} weight="duotone" />
-                    Continuous Burn-In
-                  </Button>
-                  {gpuRunning && (
-                    <Button variant="danger" onClick={() => setGpuRunning(false)}>
-                      <Stop size={15} weight="fill" />
-                      Stop
+              <div className="ca-bench-ctrl-row">
+                <span className="ca-bench-ctrl-lbl">Graphics API</span>
+                <div className="toolbar" style={{ gap: 6 }}>
+                  {(
+                    [
+                      ["auto", "Auto (Best)"],
+                      ["dx12", "DirectX 12"],
+                      ["vulkan", "Vulkan"],
+                    ] as [NativeGpuBenchConfig["api"], string][]
+                  ).map(([id, label]) => (
+                    <Button
+                      key={id}
+                      className="compact"
+                      variant={gfxApi === id ? "primary" : "default"}
+                      disabled={gpuRunning}
+                      onClick={() => setGfxApi(id)}
+                    >
+                      {label}
                     </Button>
-                  )}
+                  ))}
                 </div>
-                <Chip tone={gpuRunning ? "safe" : "neutral"}>
-                  {gpuRunning
-                    ? gpuDuration
-                      ? `${gpuStats?.elapsedSec.toFixed(1) ?? "0.0"}s / ${gpuDuration}s`
-                      : `Burn-in ${gpuStats?.elapsedSec.toFixed(0) ?? "0"}s`
-                    : "Ready"}
-                </Chip>
+              </div>
+
+              <div className="ca-bench-ctrl-row">
+                <span className="ca-bench-ctrl-lbl">Window & Load</span>
+                <div className="toolbar" style={{ gap: 6 }}>
+                  <Button
+                    className="compact"
+                    variant={fullscreen ? "primary" : "default"}
+                    disabled={gpuRunning}
+                    onClick={() => setFullscreen(true)}
+                  >
+                    <CornersOut size={14} weight="bold" />
+                    Fullscreen
+                  </Button>
+                  <Button
+                    className="compact"
+                    variant={!fullscreen ? "primary" : "default"}
+                    disabled={gpuRunning}
+                    onClick={() => setFullscreen(false)}
+                  >
+                    Windowed
+                  </Button>
+                  <Button
+                    className="compact"
+                    variant={furShells === 40 ? "primary" : "default"}
+                    disabled={gpuRunning}
+                    onClick={() => setFurShells(40)}
+                  >
+                    40 Shells (Standard)
+                  </Button>
+                  <Button
+                    className="compact"
+                    variant={furShells === 64 ? "primary" : "default"}
+                    disabled={gpuRunning}
+                    onClick={() => setFurShells(64)}
+                  >
+                    64 Shells (Extreme)
+                  </Button>
+                </div>
+              </div>
+
+              <div className="ca-bench-ctrl-row">
+                <span className="ca-bench-ctrl-lbl">Thermal Cutoff</span>
+                <div className="toolbar" style={{ gap: 6 }}>
+                  {[82, 86, 90].map((c) => (
+                    <Button
+                      key={c}
+                      className="compact"
+                      variant={thermalCutoff === c ? "primary" : "default"}
+                      disabled={gpuRunning}
+                      onClick={() => setThermalCutoff(c)}
+                    >
+                      {c}°C Safety Stop
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="toolbar" style={{ marginTop: 16, gap: 10 }}>
+              <Button variant="primary" disabled={gpuRunning} onClick={() => void launchNativeGpu(60)}>
+                <Play size={15} weight="fill" />
+                {gpuRunning ? "Native 3D Window Running..." : "Run 60s FurMark Benchmark"}
+              </Button>
+              <Button disabled={gpuRunning} onClick={() => void launchNativeGpu(30)}>
+                <Lightning size={15} weight="duotone" />
+                Quick 30s Bench
+              </Button>
+              <Button variant="danger" disabled={gpuRunning} onClick={() => void launchNativeGpu(null)}>
+                <Flame size={15} weight="duotone" />
+                Continuous Burn-In Stress
+              </Button>
+            </div>
+          </Panel>
+
+          <div className="grid-cards">
+            <StatCard
+              label="GPU Score"
+              value={gpuTick ? gpuTick.score.toLocaleString() : "-"}
+              sub={gpuTick ? `${gpuTick.api} · ${gpuTick.width}×${gpuTick.height}` : "Run native 3D bench"}
+              icon={<Trophy size={17} weight="duotone" />}
+              well="cpu"
+            />
+            <StatCard
+              label="Avg / Live FPS"
+              value={gpuTick ? `${gpuTick.avgFps}` : "-"}
+              sub={gpuTick ? `Live ${gpuTick.fps} · Min ${gpuTick.minFps} · Max ${gpuTick.maxFps}` : "Unlocked FPS"}
+              icon={<Gauge size={17} weight="duotone" />}
+            />
+            <StatCard
+              label="1% / 0.1% Lows"
+              value={gpuTick ? `${gpuTick.onePercentLow} FPS` : "-"}
+              sub={gpuTick ? `0.1% Low ${gpuTick.pointOnePercentLow} · ${gpuTick.frameTimeMs} ms` : "Frame pacing"}
+              icon={<Fire size={17} weight="duotone" />}
+            />
+            <StatCard
+              label="Peak Temp / Power"
+              value={gpuTick?.peakTempC != null ? `${Math.round(gpuTick.peakTempC)}°C` : nvidia?.temperature ? `${nvidia.temperature}°C` : "-"}
+              sub={
+                gpuTick?.peakPowerW != null
+                  ? `Peak ${gpuTick.peakPowerW.toFixed(1)} W · ${gpuTick.peakClockMhz ?? "-"} MHz`
+                  : nvidia
+                    ? `${nvidia.powerDraw ?? "-"} W · ${nvidia.clocksGraphics ?? "-"} MHz`
+                    : "NVML live sensor"
+              }
+              icon={<Thermometer size={17} weight="duotone" />}
+            />
+          </div>
+
+          <div className="split">
+            <Panel title="GPU Score Reference Comparison">
+              <div className="ca-hw-bars" style={{ marginBottom: 0 }}>
+                {gpuCompare.map((r) => (
+                  <div key={r.label} className="ca-compare-row">
+                    <div className="ca-compare-head">
+                      <span style={{ fontWeight: r.mine ? 600 : 400, color: r.mine ? "var(--ca-ink)" : "var(--ca-ink-2)" }}>
+                        {r.label}
+                      </span>
+                      <span className="mono" style={{ fontWeight: 600 }}>
+                        {r.value.toLocaleString()} pts
+                      </span>
+                    </div>
+                    <Meter value={r.pct} tone={r.mine ? "cpu" : "memory"} compact />
+                  </div>
+                ))}
               </div>
             </Panel>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div className="grid-cards cols-2" style={{ marginBottom: 0 }}>
-                <StatCard
-                  label="GPU Score"
-                  value={gpuStats ? gpuStats.score.toLocaleString() : history.gpu ? history.gpu.score.toLocaleString() : "-"}
-                  sub={gpuStats ? `${gpuPreset.label} live` : history.gpu ? `Last: ${history.gpu.preset}` : "Run to measure"}
-                  icon={<Trophy size={17} weight="duotone" />}
-                />
-                <StatCard
-                  label="Live FPS"
-                  value={gpuStats ? `${gpuStats.fps}` : "-"}
-                  sub={gpuStats ? `Avg ${gpuStats.avgFps} · 1% Low ${gpuStats.onePercentLow}` : "Waiting for run"}
-                  icon={<Gauge size={17} weight="duotone" />}
-                  well="cpu"
-                />
-                <StatCard
-                  label="Frame Time"
-                  value={gpuStats ? `${gpuStats.frameTimeMs} ms` : "-"}
-                  sub={gpuStats ? `${gpuStats.frames.toLocaleString()} frames · Min ${gpuStats.minFps} FPS` : "Real frametime"}
-                  icon={<Fire size={17} weight="duotone" />}
-                />
-                <StatCard
-                  label="GPU Temp / Clock"
-                  value={nvidia?.temperature ? `${nvidia.temperature}°C` : "-"}
-                  sub={nvidia ? `${nvidia.clocksGraphics ?? "-"} MHz · Fan ${nvidia.fanSpeed ?? "-"}%` : "NVML live sensor"}
-                  icon={<ShieldCheck size={17} weight="duotone" />}
-                />
-              </div>
-
-              <Panel title="Thermal Safety Watchdog">
-                <div className="toolbar" style={{ justifyContent: "space-between" }}>
-                  <span className="sub" style={{ margin: 0 }}>
-                    Auto-stop GPU & CPU stress if temperature hits:
-                  </span>
-                  <div className="toolbar" style={{ gap: 6 }}>
-                    {[82, 86, 90].map((c) => (
-                      <Button
-                        key={c}
-                        className="compact"
-                        variant={thermalCutoff === c ? "primary" : "default"}
-                        onClick={() => setThermalCutoff(c)}
-                      >
-                        {c}°C
-                      </Button>
+            <Panel title="Recent GPU Runs" extra={<Chip>{history.gpuRuns?.length ?? 0} saved</Chip>}>
+              <div className="table-wrap" style={{ maxHeight: 240 }}>
+                <table className="data">
+                  <thead>
+                    <tr>
+                      <th>Scene</th>
+                      <th>Res / API</th>
+                      <th>Avg FPS</th>
+                      <th>1% Low</th>
+                      <th>Score</th>
+                      <th>Peak °C</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(history.gpuRuns ?? []).map((r, i) => (
+                      <tr key={`${r.at}-${i}`}>
+                        <td style={{ fontWeight: 500 }}>{r.scene}</td>
+                        <td className="mono">
+                          {r.width}×{r.height} · {r.api}
+                        </td>
+                        <td className="mono" style={{ fontWeight: 600 }}>
+                          {r.avgFps}
+                        </td>
+                        <td className="mono">{r.onePercentLow}</td>
+                        <td className="mono" style={{ color: "var(--ca-ok)", fontWeight: 600 }}>
+                          {r.score.toLocaleString()}
+                        </td>
+                        <td className="mono">{r.peakTempC != null ? `${Math.round(r.peakTempC)}°C` : "-"}</td>
+                      </tr>
                     ))}
-                  </div>
-                </div>
-              </Panel>
-            </div>
+                  </tbody>
+                </table>
+                {!(history.gpuRuns?.length) && (
+                  <div className="empty">Completed native GPU runs appear here for before/after comparison.</div>
+                )}
+              </div>
+            </Panel>
           </div>
         </>
       )}

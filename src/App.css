@@ -2426,19 +2426,44 @@ html[data-theme="light"] .mode-color-dark-text {
 }
 
 /* Real-Time Benchmarks & Stress Test Components */
-.ca-gpu-bench-viewport {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--r-inset);
-  overflow: hidden;
-  background: #060607;
-  position: relative;
+.ca-scene-card {
+  background: var(--ca-inset);
+  cursor: pointer;
 }
 
-.ca-gpu-bench-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
+.ca-scene-card:hover {
+  background: var(--ca-hover);
+  transform: translateY(-2px);
+}
+
+.ca-scene-card.is-selected {
+  background: color-mix(in srgb, var(--ca-ok) 14%, var(--ca-inset));
+}
+
+.ca-bench-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ca-bench-ctrl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--r-inset);
+  background: var(--ca-inset);
+}
+
+.ca-bench-ctrl-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ca-ink-muted);
+  min-width: 112px;
 }
 
 .ca-core-grid {

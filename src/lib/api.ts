@@ -20,6 +20,8 @@ import type {
   JobInfo,
   LargeFile,
   ListeningPort,
+  NativeGpuBenchConfig,
+  NativeGpuBenchTick,
   NetworkAdapter,
   NvidiaGpu,
   PerformanceSnapshot,
@@ -163,4 +165,6 @@ export const api = {
     invoke<PingResult>("ping_target", { host, label, port }),
   listeningPorts: (limit = 150) => invoke<ListeningPort[]>("list_listening_ports", { limit }),
   batteryHealth: () => invoke<BatteryHealth>("get_battery_health"),
+  runNativeGpuBenchmark: (config: NativeGpuBenchConfig) =>
+    invoke<NativeGpuBenchTick>("run_native_gpu_benchmark", { config }),
 };

@@ -516,7 +516,7 @@ export default function App() {
               </div>
             </div>
             <div className="machine-ver ca-rail-footer-meta">
-              <span>v{updateInfo?.currentVersion ?? "0.5.0"}</span>
+              <span>v{updateInfo?.currentVersion ?? "0.6.0"}</span>
               <span>{lastLatencyMs != null ? `${lastLatencyMs.toFixed(1)} ms` : "live"}</span>
             </div>
           </div>

@@ -7,6 +7,8 @@ mod cleanup;
 mod control;
 mod firewall;
 mod gpu;
+mod gpu_bench_hud;
+mod gpu_bench_native;
 mod hardware;
 mod jobs;
 mod mft;
@@ -578,6 +580,18 @@ async fn get_battery_health() -> Result<tools::BatteryHealth, String> {
     blocking(tools::get_battery_health).await
 }
 
+#[tauri::command]
+async fn run_native_gpu_benchmark(
+    app: AppHandle,
+    config: gpu_bench_native::NativeGpuBenchConfig,
+) -> Result<gpu_bench_native::NativeGpuBenchTick, String> {
+    blocking_res(move || gpu_bench_native::launch_native_gpu_bench(app, config)).await
+}
+
+pub fn run_gpu_bench_cli() {
+    gpu_bench_native::run_gpu_bench_cli();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(all(windows, not(debug_assertions)))]
@@ -680,6 +694,7 @@ pub fn run() {
             ping_target,
             list_listening_ports,
             get_battery_health,
+            run_native_gpu_benchmark,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kyrus Manager");
