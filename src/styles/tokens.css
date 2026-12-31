@@ -1,81 +1,130 @@
-:root {
-  --bg-0: #e5e0d5;
-  --bg-1: #f5f1e8;
-  --color-raised: #faf7f0;
-  --color-shell: #d9d3c6;
-  --color-highlight: #ffffff;
-  --color-accentSoft: #d5e5dc;
-  --ink: #292f2d;
-  --ink-dim: #62665f;
-  --ink-mute: #73776e;
-  --line: #cbc8bc;
-  --line-strong: #b7b3a6;
-  --accent: #176c5b;
-  --accent-2: #366f9d;
-  --color-cpu: #217c68;
-  --color-memory: #427cac;
-  --color-disk: #b48736;
-  --color-network: #667d96;
-  --color-track: #d5d7ca;
-  --danger: #b54a4a;
-  --warn: #b48736;
-  --ok: #176c5b;
-  --glass: rgba(250, 247, 240, 0.72);
-  --glass-strong: rgba(250, 247, 240, 0.88);
-  --radius-4: 4px;
-  --radius-8: 8px;
-  --radius-12: 12px;
-  --radius-16: 16px;
-  --radius: var(--radius-16);
-  --radius-sm: var(--radius-12);
-  --space-8: 8px;
-  --space-12: 12px;
-  --space-16: 16px;
-  --space-20: 20px;
-  --font: "IBM Plex Sans", "Segoe UI Variable", "Segoe UI", sans-serif;
+/* Clivneskills Dashboard & Service Console Token System (v2.5)
+ * Recessed borderless matte obsidian dark (default) + eye-safe warm oat-stone light mode.
+ */
+
+:root,
+html[data-theme="dark"] {
+  --ca-canvas: #0e0e10;
+  --ca-card: #060607;
+  --ca-card-hover: #0b0b0d;
+  --ca-inset: #151518;
+  --ca-hover: #19191d;
+  --ca-pill: #1f1f24;
+  --ca-pill-hover: #28282f;
+  --ca-thead: #0a0a0c;
+  --ca-divider: rgba(255, 255, 255, 0.06);
+  --ca-divider-strong: rgba(255, 255, 255, 0.11);
+
+  --ca-ink: #f4f4f5;
+  --ca-ink-2: #b4b4bc;
+  --ca-ink-muted: #7c7c86;
+
+  --ca-cta-bg: #f5f2eb;
+  --ca-cta-ink: #0b0b0c;
+
+  --ca-ok: #34d399;
+  --ca-ok-soft: rgba(52, 211, 153, 0.13);
+  --ca-warn: #e5a93b;
+  --ca-warn-soft: rgba(229, 169, 59, 0.14);
+  --ca-err: #f87171;
+  --ca-err-ink: #fca5a5;
+  --ca-err-soft: rgba(248, 113, 113, 0.14);
+  --ca-link: #6ea8fe;
+
+  --ca-topbar-bg: rgba(14, 14, 16, 0.88);
+  --ca-modal-bg: rgba(18, 18, 21, 0.96);
+  --ca-veil: rgba(0, 0, 0, 0.56);
+  --ca-modal-shadow: 0 36px 96px -12px rgba(0, 0, 0, 0.82);
+
+  /* Semantic telemetry chart signals */
+  --color-cpu: #34d399;
+  --color-memory: #6ea8fe;
+  --color-disk: #e5a93b;
+  --color-network: #a1a1aa;
+  --color-track: #1f1f24;
+
+  /* Backward-compatible semantic aliases */
+  --bg-0: var(--ca-canvas);
+  --bg-1: var(--ca-inset);
+  --color-raised: var(--ca-card);
+  --color-shell: var(--ca-pill);
+  --ink: var(--ca-ink);
+  --ink-dim: var(--ca-ink-2);
+  --ink-mute: var(--ca-ink-muted);
+  --line: var(--ca-divider);
+  --accent: var(--ca-ok);
+  --accent-2: var(--ca-link);
+  --ok: var(--ca-ok);
+  --warn: var(--ca-warn);
+  --danger: var(--ca-err);
+
+  /* Radii hierarchy */
+  --r-card: 16px;
+  --r-inset: 12px;
+  --r-nav: 14px;
+  --r-ico: 11px;
+  --r-modal: 20px;
+  --r-pill: 9999px;
+
+  /* Typography */
+  --font: "IBM Plex Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, monospace;
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --shadow: 0 12px 32px rgba(41, 47, 45, 0.07);
-  /* Authorized gradient accents (beyond Figma solid fills) */
-  --grad-nav-active: linear-gradient(90deg, #d5e5dc 0%, #e8f1f4 100%);
-  --grad-primary: linear-gradient(135deg, #176c5b 0%, #176c5b 78%, #366f9d 100%);
-  --grad-reclaim: linear-gradient(90deg, #f3e0c0 0%, #f6d4c2 100%);
-  --grad-sheet: linear-gradient(160deg, rgba(250, 247, 240, 0.92) 0%, rgba(229, 224, 213, 0.55) 100%);
-  --grad-overlay: linear-gradient(180deg, rgba(229, 224, 213, 0.55) 0%, rgba(41, 47, 45, 0.28) 100%);
-  --overlay-veil: rgba(41, 47, 45, 0.28);
-  color-scheme: light;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Icon filter adapts dark Figma SVGs to crisp monochrome dark/light ink */
+  --ico-filter: brightness(0) invert(0.86);
+  --ico-filter-muted: brightness(0) invert(0.68);
+  --ico-filter-active: brightness(0) invert(0.05);
+
+  color-scheme: dark;
 }
 
-html[data-theme="dark"] {
-  --bg-0: #121614;
-  --bg-1: #1a1f1c;
-  --color-raised: #222926;
-  --color-shell: #2a312d;
-  --color-highlight: rgba(255, 255, 255, 0.08);
-  --color-accentSoft: #1e3a32;
-  --ink: #e8ebe6;
-  --ink-dim: #a8aea6;
-  --ink-mute: #7e867e;
-  --line: #3a433d;
-  --line-strong: #4a554e;
-  --accent: #3db89a;
-  --accent-2: #6aa3d4;
-  --color-cpu: #3db89a;
-  --color-memory: #6aa3d4;
-  --color-disk: #d4a84a;
-  --color-network: #8fa3b8;
-  --color-track: #2f3833;
-  --danger: #e07070;
-  --warn: #d4a84a;
-  --ok: #3db89a;
-  --glass: rgba(26, 31, 28, 0.78);
-  --glass-strong: rgba(34, 41, 38, 0.92);
-  --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-  --grad-nav-active: linear-gradient(90deg, #1e3a32 0%, #1e2e3a 100%);
-  --grad-primary: linear-gradient(135deg, #3db89a 0%, #3db89a 70%, #6aa3d4 100%);
-  --grad-reclaim: linear-gradient(90deg, #3a3220 0%, #3a2820 100%);
-  --grad-sheet: linear-gradient(160deg, rgba(34, 41, 38, 0.95) 0%, rgba(18, 22, 20, 0.7) 100%);
-  --grad-overlay: linear-gradient(180deg, rgba(18, 22, 20, 0.55) 0%, rgba(0, 0, 0, 0.55) 100%);
-  --overlay-veil: rgba(0, 0, 0, 0.52);
-  color-scheme: dark;
+  /* Creamy Pearl-Cream Borderless Light Mode (ClivneDesk v5 + StoryWriterCanvas) */
+html[data-theme="light"] {
+  --ca-canvas: #eae6df;
+  --ca-card: #f5f2eb;
+  --ca-card-hover: #faf8f3;
+  --ca-inset: #e2ddd5;
+  --ca-hover: #dcd6cc;
+  --ca-pill: #ddd7ce;
+  --ca-pill-hover: #d1cac0;
+  --ca-thead: #efebe3;
+  --ca-divider: rgba(28, 27, 25, 0.08);
+  --ca-divider-strong: rgba(28, 27, 25, 0.14);
+
+  --ca-ink: #1c1b19;
+  --ca-ink-2: #4f4b45;
+  --ca-ink-muted: #767067;
+
+  --ca-cta-bg: #1c1b19;
+  --ca-cta-ink: #f5f2eb;
+
+  --ca-ok: #15803d;
+  --ca-ok-soft: rgba(21, 128, 61, 0.12);
+  --ca-warn: #b45309;
+  --ca-warn-soft: rgba(180, 83, 9, 0.13);
+  --ca-err: #b91c1c;
+  --ca-err-ink: #991b1b;
+  --ca-err-soft: rgba(185, 28, 28, 0.12);
+  --ca-link: #1d4ed8;
+
+  --ca-topbar-bg: rgba(234, 230, 223, 0.88);
+  --ca-modal-bg: rgba(242, 239, 233, 0.97);
+  --ca-veil: rgba(28, 27, 25, 0.34);
+  --ca-modal-shadow: 0 28px 72px -12px rgba(28, 27, 25, 0.24);
+
+  --color-cpu: #15803d;
+  --color-memory: #1d4ed8;
+  --color-disk: #b45309;
+  --color-network: #57534e;
+  --color-track: #d5cfc5;
+
+  --ico-filter: brightness(0) invert(0.14);
+  --ico-filter-muted: brightness(0) invert(0.32);
+  --ico-filter-active: brightness(0) invert(0.95);
+
+  color-scheme: light;
 }

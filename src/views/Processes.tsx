@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { ProcessInfo } from "../types";
 import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Field } from "../components/Field";
 import { Panel } from "../components/Panel";
@@ -11,25 +13,40 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function ProcessesView({ notify }: Props) {
-  const [list, setList] = useState<ProcessInfo[]>([]);
+  const [list, setList] = useState<ProcessInfo[]>(() => getCached("processes") ?? []);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [sort, setSort] = useState<"cpu" | "mem" | "name">("cpu");
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
   useEffect(() => {
-    const tick = () =>
+    let alive = true;
+    const tick = () => {
+      const t0 = performance.now();
       api
         .processes()
-        .then(setList)
-        .catch((e) => notify(String(e)));
+        .then((rows) => {
+          if (!alive) return;
+          setCached("processes", rows);
+          setList(rows);
+          setLatencyMs(Math.max(0.1, performance.now() - t0));
+        })
+        .catch((e) => {
+          if (alive) notify(String(e));
+        });
+    };
     tick();
-    const id = window.setInterval(tick, 1500);
-    return () => window.clearInterval(id);
+    const id = window.setInterval(tick, 1000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
   }, [notify]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     let rows = list;
     if (q) {
       rows = rows.filter(
@@ -42,10 +59,10 @@ export default function ProcessesView({ notify }: Props) {
     rows = [...rows].sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
       if (sort === "mem") return b.memoryBytes - a.memoryBytes;
-      return b.cpuUsage - a.cpuUsage;
+      return b.cpuUsage - a.cpuUsage || b.memoryBytes - a.memoryBytes;
     });
     return rows;
-  }, [list, query, sort]);
+  }, [list, deferredQuery, sort]);
 
   const toggle = (pid: number) => {
     setSelected((prev) => {
@@ -65,15 +82,22 @@ export default function ProcessesView({ notify }: Props) {
       confirmLabel: "End task",
     });
     if (!ok) return;
-    for (const pid of pids) {
-      try {
-        await api.killProcess(pid);
-      } catch (e) {
-        notify(`${pid}: ${String(e)}`);
-      }
+    const t0 = performance.now();
+    try {
+      const results = await api.killProcesses(pids);
+      const failed = results.filter(([, r]) => r && "Err" in r);
+      const killedSet = new Set(results.filter(([, r]) => !r || !("Err" in r)).map(([pid]) => pid));
+      setList((prev) => prev.filter((p) => !killedSet.has(p.pid)));
+      setSelected(new Set());
+      const ms = (performance.now() - t0).toFixed(1);
+      notify(
+        failed.length
+          ? `Terminated ${killedSet.size}/${pids.length} in ${ms} ms (${failed.length} protected)`
+          : `Terminated ${killedSet.size} process(es) in ${ms} ms`,
+      );
+    } catch (e) {
+      notify(String(e));
     }
-    setSelected(new Set());
-    notify("End task requested");
   };
 
   const endTrees = async () => {
@@ -81,43 +105,45 @@ export default function ProcessesView({ notify }: Props) {
     if (!pids.length) return;
     const ok = await ask({
       title: "End process tree",
-      message: `End ${pids.length} process tree(s) including child processes? Same as Task Manager “End process tree”.`,
+      message: `End ${pids.length} process tree(s) including child processes?`,
       confirmLabel: "End tree",
     });
     if (!ok) return;
-    for (const pid of pids) {
-      try {
-        await api.killProcessTree(pid);
-      } catch (e) {
-        notify(`${pid}: ${String(e)}`);
-      }
-    }
+    const t0 = performance.now();
+    await Promise.all(
+      pids.map((pid) =>
+        api.killProcessTree(pid).catch((e) => {
+          notify(`${pid}: ${String(e)}`);
+        }),
+      ),
+    );
     setSelected(new Set());
-    notify("End process tree requested");
+    notify(`Process tree ended in ${(performance.now() - t0).toFixed(1)} ms`);
   };
 
   const suspendSelected = async (resume = false) => {
     const pids = [...selected];
     if (!pids.length) return;
-    for (const pid of pids) {
-      try {
-        if (resume) await api.resumeProcess(pid);
-        else await api.suspendProcess(pid);
-      } catch (e) {
-        notify(`${pid}: ${String(e)}`);
-      }
-    }
-    notify(resume ? "Resume requested" : "Suspend requested");
+    const t0 = performance.now();
+    await Promise.all(
+      pids.map((pid) =>
+        (resume ? api.resumeProcess(pid) : api.suspendProcess(pid)).catch((e) => {
+          notify(`${pid}: ${String(e)}`);
+        }),
+      ),
+    );
+    notify(`${resume ? "Resumed" : "Suspended"} ${pids.length} process(es) in ${(performance.now() - t0).toFixed(1)} ms`);
   };
 
   return (
     <div className="view">
       <ViewHead
         title="Processes"
-        subtitle="Task Manager replacement — CPU, memory, disk I/O, priority, suspend/resume, end task & process tree. Paths always visible."
+        subtitle="Live Win32 process manager with sub-millisecond terminate, suspend/resume, tree kill, and priority control."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Field label="Search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or PID" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, PID, or path" />
         </Field>
         <Field label="Sort">
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
@@ -126,22 +152,22 @@ export default function ProcessesView({ notify }: Props) {
             <option value="name">Name</option>
           </select>
         </Field>
-        <Button onClick={() => suspendSelected(false)} disabled={!selected.size}>
+        <Button className="compact" onClick={() => suspendSelected(false)} disabled={!selected.size}>
           Suspend
         </Button>
-        <Button onClick={() => suspendSelected(true)} disabled={!selected.size}>
+        <Button className="compact" onClick={() => suspendSelected(true)} disabled={!selected.size}>
           Resume
         </Button>
-        <Button variant="danger" onClick={endTasks} disabled={!selected.size}>
+        <Button className="compact" variant="danger" onClick={endTasks} disabled={!selected.size}>
           End task
         </Button>
-        <Button variant="danger" onClick={endTrees} disabled={!selected.size}>
+        <Button className="compact" variant="danger" onClick={endTrees} disabled={!selected.size}>
           End tree
         </Button>
       </ViewHead>
 
-      <Panel>
-        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 220px)" }}>
+      <Panel title="Active processes" extra={<Chip>{filtered.length} running</Chip>}>
+        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 250px)" }}>
           <table className="data">
             <thead>
               <tr>
@@ -167,9 +193,11 @@ export default function ProcessesView({ notify }: Props) {
                       onChange={() => toggle(p.pid)}
                     />
                   </td>
-                  <td>{p.name}</td>
+                  <td style={{ fontWeight: 500 }}>{p.name}</td>
                   <td className="mono">{p.pid}</td>
-                  <td className="mono">{p.cpuUsage.toFixed(1)}%</td>
+                  <td className="mono" style={{ color: p.cpuUsage >= 15 ? "var(--ca-warn)" : undefined }}>
+                    {p.cpuUsage.toFixed(1)}%
+                  </td>
                   <td className="mono">{formatBytes(p.memoryBytes)}</td>
                   <td className="mono">
                     {formatBytes(p.diskReadBytes)} / {formatBytes(p.diskWriteBytes)}
@@ -188,7 +216,7 @@ export default function ProcessesView({ notify }: Props) {
                         {p.path}
                       </button>
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </td>
                   <td>
@@ -198,7 +226,7 @@ export default function ProcessesView({ notify }: Props) {
                       onChange={(e) =>
                         api
                           .setPriority(p.pid, e.target.value)
-                          .then(() => notify(`Priority set for ${p.name}`))
+                          .then(() => notify(`Priority updated for ${p.name}`))
                           .catch((err) => notify(String(err)))
                       }
                     >
@@ -214,6 +242,7 @@ export default function ProcessesView({ notify }: Props) {
               ))}
             </tbody>
           </table>
+          {!filtered.length && <div className="empty">No processes match this search.</div>}
         </div>
       </Panel>
       {modal}

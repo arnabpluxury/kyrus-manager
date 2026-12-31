@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import type { StartupItem } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -10,29 +11,32 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function StartupView({ notify }: Props) {
-  const [items, setItems] = useState<StartupItem[]>([]);
+  const [items, setItems] = useState<StartupItem[]>(() => getCached("startup") ?? []);
   const [loading, setLoading] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await api.startup());
+      const { data, elapsedMs } = await timedFetch("startup", () => api.startup());
+      setItems(data);
+      setLatencyMs(elapsedMs);
     } catch (e) {
       notify(String(e));
     } finally {
       setLoading(false);
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const disable = async (item: StartupItem) => {
     const ok = await ask({
       title: "Disable startup item",
-      message: `Remove startup entry “${item.name}”?`,
+      message: `Remove startup entry "${item.name}" from ${item.location}?`,
       confirmLabel: "Disable",
     });
     if (!ok) return;
@@ -47,13 +51,14 @@ export default function StartupView({ notify }: Props) {
 
   return (
     <div className="view">
-      <ViewHead title="Startup" subtitle="Registry Run / RunOnce entries that launch with Windows.">
+      <ViewHead title="Startup" subtitle="Registry Run and RunOnce entries launched automatically when Windows signs in.">
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Button onClick={load} disabled={loading}>
-          {loading ? "Loading…" : "Refresh"}
+          {loading ? "Syncing..." : "Refresh"}
         </Button>
       </ViewHead>
 
-      <Panel>
+      <Panel title="Startup entries" extra={<Chip>{items.length} entries</Chip>}>
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -67,13 +72,13 @@ export default function StartupView({ notify }: Props) {
             <tbody>
               {items.map((i) => (
                 <tr key={`${i.location}:${i.name}`}>
-                  <td>{i.name}</td>
+                  <td style={{ fontWeight: 500 }}>{i.name}</td>
                   <td>
                     <Chip>{i.location}</Chip>
                   </td>
                   <td className="mono path">{i.command}</td>
                   <td>
-                    <Button variant="danger" onClick={() => disable(i)}>
+                    <Button className="compact" variant="danger" onClick={() => disable(i)}>
                       Disable
                     </Button>
                   </td>

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { DriveInfo, TreemapNode } from "../types";
 import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
 import { Field } from "../components/Field";
 import { Panel } from "../components/Panel";
 import { ViewHead } from "../components/ViewHead";
@@ -37,18 +39,20 @@ function squarify(nodes: TreemapNode[], x: number, y: number, w: number, h: numb
   return rects;
 }
 
-const COLORS = ["#217c68", "#427cac", "#b48736", "#667d96", "#176c5b", "#366f9d", "#8a6a3b", "#5d8a78"];
+const COLORS = ["#34d399", "#6ea8fe", "#e5a93b", "#94a3b8", "#2dd4bf", "#60a5fa", "#fbbf24", "#a1a1aa"];
 
 export default function TreemapView({ notify }: Props) {
-  const [drives, setDrives] = useState<DriveInfo[]>([]);
+  const [drives, setDrives] = useState<DriveInfo[]>(() => getCached("drives") ?? []);
   const [root, setRoot] = useState("C:\\");
-  const [tree, setTree] = useState<TreemapNode | null>(null);
+  const [tree, setTree] = useState<TreemapNode | null>(() => getCached("treemap:C:\\"));
   const [stack, setStack] = useState<string[]>(["C:\\"]);
   const [loading, setLoading] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const busy = useBusy();
 
   useEffect(() => {
     api.drives().then((d) => {
+      setCached("drives", d);
       setDrives(d);
       if (d[0]) {
         setRoot(d[0].mountPoint);
@@ -60,11 +64,16 @@ export default function TreemapView({ notify }: Props) {
   const load = async (path: string) => {
     if (loading) return;
     setLoading(true);
+    const hit = getCached<TreemapNode>(`treemap:${path}`);
+    if (hit) setTree(hit);
     busy.begin("treemap", "Building treemap");
+    const t0 = performance.now();
     try {
       const node = await api.treemap(path, 28, 2);
+      setCached(`treemap:${path}`, node);
       setTree(node);
       setRoot(path);
+      setElapsedMs(Math.max(0.1, performance.now() - t0));
     } catch (e) {
       notify(String(e));
     } finally {
@@ -74,7 +83,7 @@ export default function TreemapView({ notify }: Props) {
   };
 
   useEffect(() => {
-    if (root) void load(root);
+    if (root && !tree) void load(root);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -100,8 +109,9 @@ export default function TreemapView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Disk Treemap"
-        subtitle="Visual space map — largest folders dominate. Double-click a block to drill in."
+        subtitle="Proportional space map backed by the shared folder cache. Double-click any folder block to drill in."
       >
+        {elapsedMs != null && <Chip tone="safe">{elapsedMs.toFixed(0)} ms</Chip>}
         <Field label="Drive">
           <select
             value={drives.find((d) => root.startsWith(d.mountPoint))?.mountPoint ?? root}
@@ -121,15 +131,12 @@ export default function TreemapView({ notify }: Props) {
           Up
         </Button>
         <Button variant="primary" disabled={loading} onClick={() => load(root)}>
-          {loading ? "Mapping…" : "Refresh"}
+          {loading ? "Mapping..." : "Refresh"}
         </Button>
       </ViewHead>
 
-      <Panel>
-        <div className="mono path foot-note" style={{ marginTop: 0, marginBottom: 12 }}>
-          {root} · {tree ? formatBytes(tree.sizeBytes) : "—"}
-        </div>
-        <svg className="treemap" viewBox="0 0 1000 560" role="img">
+      <Panel title={root} extra={tree ? <Chip>{formatBytes(tree.sizeBytes)}</Chip> : null}>
+        <svg className="treemap" viewBox="0 0 1000 560" role="img" aria-label="Disk treemap visualization">
           {rects.map((r, i) => (
             <g
               key={r.node.path}
@@ -137,22 +144,23 @@ export default function TreemapView({ notify }: Props) {
               style={{ cursor: r.node.isDir ? "pointer" : "default" }}
             >
               <rect
-                x={r.x + 1}
-                y={r.y + 1}
-                width={Math.max(0, r.w - 2)}
-                height={Math.max(0, r.h - 2)}
-                rx={8}
+                x={r.x + 2}
+                y={r.y + 2}
+                width={Math.max(0, r.w - 4)}
+                height={Math.max(0, r.h - 4)}
+                rx={10}
                 fill={COLORS[i % COLORS.length]}
-                fillOpacity={0.34}
+                fillOpacity={0.22}
                 stroke={COLORS[i % COLORS.length]}
-                strokeOpacity={0.7}
+                strokeOpacity={0.55}
+                strokeWidth={1}
               />
-              {r.w > 70 && r.h > 36 && (
+              {r.w > 72 && r.h > 40 && (
                 <>
-                  <text x={r.x + 12} y={r.y + 24} fill="#292f2d" fontSize="13" fontWeight="600">
-                    {r.node.name.slice(0, Math.floor(r.w / 9))}
+                  <text x={r.x + 14} y={r.y + 26} fill="var(--ca-ink)" fontSize="13" fontWeight="600">
+                    {r.node.name.slice(0, Math.floor((r.w - 20) / 8))}
                   </text>
-                  <text x={r.x + 12} y={r.y + 42} fill="#62665f" fontSize="11">
+                  <text x={r.x + 14} y={r.y + 44} fill="var(--ca-ink-2)" fontSize="11.5" fontFamily="var(--mono)">
                     {formatBytes(r.node.sizeBytes)}
                   </text>
                 </>

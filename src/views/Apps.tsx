@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { InstalledApp, SpacePrediction } from "../types";
@@ -13,33 +14,37 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function AppsView({ notify }: Props) {
-  const [apps, setApps] = useState<InstalledApp[]>([]);
+  const [apps, setApps] = useState<InstalledApp[]>(() => getCached("apps") ?? []);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [quiet, setQuiet] = useState(true);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [prediction, setPrediction] = useState<SpacePrediction | null>(null);
   const { ask, modal } = useConfirm();
   const busy = useBusy();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      setApps(await api.apps());
+      const { data, elapsedMs } = await timedFetch("apps", () => api.apps());
+      setApps(data);
+      setLatencyMs(elapsedMs);
     } catch (e) {
       notify(String(e));
     } finally {
       setLoading(false);
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return apps;
     return apps.filter(
       (a) =>
@@ -47,7 +52,7 @@ export default function AppsView({ notify }: Props) {
         (a.publisher ?? "").toLowerCase().includes(q) ||
         (a.version ?? "").toLowerCase().includes(q),
     );
-  }, [apps, query]);
+  }, [apps, deferredQuery]);
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -92,16 +97,17 @@ export default function AppsView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Applications"
-        subtitle="Installed apps with publisher, version, size, icons, quiet & multi-uninstall, and wizard auto-advance."
+        subtitle="Parallel registry inventory with cached icons, quiet batch uninstall, and space prediction."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Field label="Search">
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name / publisher" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or publisher" />
         </Field>
-        <Field>
+        <label className="field-check">
           <input className="check" type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
           Prefer quiet
-        </Field>
-        <Field>
+        </label>
+        <label className="field-check">
           <input
             className="check"
             type="checkbox"
@@ -109,9 +115,9 @@ export default function AppsView({ notify }: Props) {
             onChange={(e) => setAutoAdvance(e.target.checked)}
           />
           Auto Next/Yes
-        </Field>
+        </label>
         <Button onClick={load} disabled={loading}>
-          {loading ? "Loading…" : "Refresh"}
+          {loading ? "Syncing..." : "Refresh"}
         </Button>
         <Button onClick={predict} disabled={!selected.size}>
           Predict space
@@ -122,8 +128,8 @@ export default function AppsView({ notify }: Props) {
       </ViewHead>
 
       <div className="split">
-        <Panel>
-          <div className="table-wrap" style={{ maxHeight: "calc(100vh - 240px)" }}>
+        <Panel title="Installed software" extra={<Chip>{filtered.length} apps</Chip>}>
+          <div className="table-wrap" style={{ maxHeight: "calc(100vh - 260px)" }}>
             <table className="data">
               <thead>
                 <tr>
@@ -154,20 +160,22 @@ export default function AppsView({ notify }: Props) {
                           <div className="app-icon fallback">{a.name.slice(0, 1)}</div>
                         )}
                         <div>
-                          <div>{a.name}</div>
-                          <div className="mono path" style={{ color: "var(--ink-mute)", fontSize: 11 }}>
+                          <div style={{ fontWeight: 500 }}>{a.name}</div>
+                          <div className="mono path" style={{ color: "var(--ca-ink-muted)", fontSize: 11.5 }}>
                             {a.installLocation ?? a.id}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td>{a.publisher ?? "—"}</td>
-                    <td className="mono">{a.version ?? "—"}</td>
+                    <td>{a.publisher ?? "-"}</td>
+                    <td className="mono">{a.version ?? "-"}</td>
                     <td className="mono">
-                      {a.estimatedSizeBytes != null ? formatBytes(a.estimatedSizeBytes) : "—"}
+                      {a.estimatedSizeBytes != null ? formatBytes(a.estimatedSizeBytes) : "-"}
                     </td>
                     <td>
-                      <Chip>{a.architecture}</Chip>
+                      <Chip tone={a.source === "Store" ? "safe" : "neutral"}>
+                        {a.source} · {a.architecture}
+                      </Chip>
                     </td>
                   </tr>
                 ))}

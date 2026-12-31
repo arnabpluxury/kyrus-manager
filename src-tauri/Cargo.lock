@@ -1923,7 +1923,7 @@ dependencies = [
 
 [[package]]
 name = "kyrus-manager"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1931,6 +1931,7 @@ dependencies = [
  "once_cell",
  "open",
  "parking_lot",
+ "png 0.17.16",
  "rayon",
  "serde",
  "serde_json",

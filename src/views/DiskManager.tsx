@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { DiskInventory } from "../types";
 import { Button } from "../components/Button";
@@ -12,27 +13,31 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function DiskManagerView({ notify }: Props) {
-  const [inv, setInv] = useState<DiskInventory | null>(null);
+  const [inv, setInv] = useState<DiskInventory | null>(() => getCached("disk-inv"));
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
-      setInv(await api.diskInventory());
+      const { data, elapsedMs } = await timedFetch("disk-inv", () => api.diskInventory());
+      setInv(data);
+      setLatencyMs(elapsedMs);
     } catch (e) {
       notify(String(e));
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   return (
     <div className="view">
       <ViewHead
         title="Disk Management"
-        subtitle="Native diskmgmt.msc replacement — disks, partitions, volumes. Online/offline & read-only controls (admin)."
+        subtitle="Physical disks, partitions, and volumes with online, offline, read-only, and drive letter controls."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Button onClick={load}>Refresh</Button>
         <Button
           onClick={() =>
@@ -72,7 +77,7 @@ export default function DiskManagerView({ notify }: Props) {
               {(inv?.disks ?? []).map((d) => (
                 <tr key={d.number}>
                   <td className="mono">{d.number}</td>
-                  <td>{d.friendlyName}</td>
+                  <td style={{ fontWeight: 500 }}>{d.friendlyName}</td>
                   <td className="mono">{formatBytes(d.sizeBytes)}</td>
                   <td>{d.busType}</td>
                   <td>{d.partitionStyle}</td>
@@ -87,7 +92,7 @@ export default function DiskManagerView({ notify }: Props) {
                     {d.isBoot && <Chip>Boot</Chip>}
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <div className="toolbar" style={{ gap: 5 }}>
                       <Button
                         className="compact"
                         onClick={async () => {
@@ -115,7 +120,7 @@ export default function DiskManagerView({ notify }: Props) {
                         onClick={async () => {
                           const ok = await ask({
                             title: "Set disk offline",
-                            message: `Take Disk ${d.number} offline? System/boot disks are blocked.`,
+                            message: `Take Disk ${d.number} offline? System and boot disks are protected.`,
                             confirmLabel: "Offline",
                           });
                           if (!ok) return;
@@ -164,7 +169,7 @@ export default function DiskManagerView({ notify }: Props) {
                         onClick={async () => {
                           const ok = await ask({
                             title: "Initialize disk (GPT)",
-                            message: `Initialize Disk ${d.number} as GPT? Only use on blank / RAW disks — data loss if partitions exist.`,
+                            message: `Initialize Disk ${d.number} as GPT? Only use on blank or RAW disks.`,
                             confirmLabel: "Initialize GPT",
                           });
                           if (!ok) return;
@@ -185,6 +190,7 @@ export default function DiskManagerView({ notify }: Props) {
               ))}
             </tbody>
           </table>
+          {!inv?.disks.length && <div className="empty">Loading disk inventory</div>}
         </div>
       </Panel>
 
@@ -200,7 +206,7 @@ export default function DiskManagerView({ notify }: Props) {
                   <th>Size</th>
                   <th>Type</th>
                   <th>Flags</th>
-                  <th>Letter</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -208,7 +214,7 @@ export default function DiskManagerView({ notify }: Props) {
                   <tr key={`${p.diskNumber}-${p.partitionNumber}`}>
                     <td className="mono">{p.diskNumber}</td>
                     <td className="mono">{p.partitionNumber}</td>
-                    <td className="mono">{p.driveLetter || "—"}</td>
+                    <td className="mono">{p.driveLetter || "-"}</td>
                     <td className="mono">{formatBytes(p.sizeBytes)}</td>
                     <td>{p.partitionType}</td>
                     <td>
@@ -217,12 +223,12 @@ export default function DiskManagerView({ notify }: Props) {
                       {p.isActive && <Chip tone="safe">Active</Chip>}
                     </td>
                     <td>
-                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      <div className="toolbar" style={{ gap: 4 }}>
                         <Button
                           className="compact"
                           disabled={p.isSystem || p.isBoot}
                           onClick={async () => {
-                            const letter = window.prompt("New drive letter (A–Z)", p.driveLetter || "Z");
+                            const letter = window.prompt("New drive letter (A-Z)", p.driveLetter || "Z");
                             if (!letter) return;
                             api
                               .assignDriveLetter(p.diskNumber, p.partitionNumber, letter)
@@ -286,11 +292,11 @@ export default function DiskManagerView({ notify }: Props) {
                     v.sizeBytes > 0 ? ((v.sizeBytes - v.freeBytes) / v.sizeBytes) * 100 : 0;
                   return (
                     <tr key={`${v.driveLetter}-${v.label}-${i}`}>
-                      <td className="mono">{v.driveLetter ? `${v.driveLetter}:` : "—"}</td>
-                      <td>{v.label || "—"}</td>
-                      <td>{v.fileSystem || "—"}</td>
-                      <td style={{ minWidth: 120 }}>
-                        <Meter value={used} />
+                      <td className="mono">{v.driveLetter ? `${v.driveLetter}:` : "-"}</td>
+                      <td>{v.label || "-"}</td>
+                      <td>{v.fileSystem || "-"}</td>
+                      <td style={{ minWidth: 110 }}>
+                        <Meter value={used} compact />
                       </td>
                       <td className="mono">{formatBytes(v.freeBytes)}</td>
                       <td>{v.healthStatus}</td>

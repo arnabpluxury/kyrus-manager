@@ -1,71 +1,90 @@
+import type { ComponentType } from "react";
+import {
+  AppWindow,
+  Broom,
+  CalendarCheck,
+  ChartLineUp,
+  Cpu,
+  Desktop,
+  Fire,
+  Gauge,
+  GearSix,
+  GlobeHemisphereWest,
+  GraphicsCard,
+  HardDrive,
+  HardDrives,
+  ListChecks,
+  Memory,
+  Minus,
+  Network,
+  RocketLaunch,
+  ShieldCheck,
+  SlidersHorizontal,
+  SquaresFour,
+  TreeStructure,
+  UsersThree,
+  X,
+  ArrowSquareOut,
+  CloudArrowDown,
+  ArrowsClockwise,
+} from "@phosphor-icons/react";
+import type { IconProps } from "@phosphor-icons/react";
 import brand from "../assets/kyrus-logo.png";
-import winMinus from "../assets/figma/win-minus.svg";
-import winMaximize from "../assets/figma/win-maximize.svg";
-import winClose from "../assets/figma/win-close.svg";
-import overview from "../assets/figma/nav-overview.svg";
-import storage from "../assets/figma/nav-storage.svg";
-import treemap from "../assets/figma/nav-treemap.svg";
-import cleanup from "../assets/figma/nav-cleanup.svg";
-import apps from "../assets/figma/nav-apps.svg";
-import processes from "../assets/figma/nav-processes.svg";
-import performance from "../assets/figma/nav-performance.svg";
-import gpu from "../assets/figma/nav-gpu.svg";
-import services from "../assets/figma/nav-services.svg";
-import startup from "../assets/figma/nav-startup.svg";
-import users from "../assets/figma/nav-users.svg";
-import scheduler from "../assets/figma/nav-scheduler.svg";
-import firewall from "../assets/figma/nav-firewall.svg";
-import network from "../assets/figma/nav-network.svg";
-import control from "../assets/figma/nav-control.svg";
-import cpu from "../assets/figma/icon-cpu.svg";
-import memory from "../assets/figma/icon-memory.svg";
-import processesMark from "../assets/figma/icon-processes.svg";
-import networkPulse from "../assets/figma/icon-network.svg";
-import storageMark from "../assets/figma/icon-storage.svg";
-import drive from "../assets/figma/icon-drive.svg";
-import graphics from "../assets/figma/icon-graphics.svg";
-import shield from "../assets/figma/icon-shield.svg";
-import display from "../assets/figma/icon-display.svg";
-import networkNodes from "../assets/figma/icon-refresh.svg";
 
-const ICONS = {
-  brand,
-  winMinus,
-  winMaximize,
-  winClose,
-  overview,
-  storage,
-  treemap,
-  cleanup,
-  apps,
-  processes,
-  performance,
-  gpu,
-  services,
-  startup,
-  users,
-  scheduler,
-  firewall,
-  network,
-  control,
-  cpu,
-  memory,
-  processesMark,
-  networkPulse,
-  storageMark,
-  drive,
-  graphics,
-  shield,
-  display,
-  networkNodes,
-} as const;
+const PHOSPHOR_MAP = {
+  overview: SquaresFour,
+  storage: HardDrives,
+  treemap: TreeStructure,
+  cleanup: Broom,
+  apps: AppWindow,
+  processes: ListChecks,
+  performance: ChartLineUp,
+  gpu: GraphicsCard,
+  services: GearSix,
+  startup: RocketLaunch,
+  users: UsersThree,
+  scheduler: CalendarCheck,
+  firewall: Fire,
+  network: GlobeHemisphereWest,
+  control: SlidersHorizontal,
+  cpu: Cpu,
+  memory: Memory,
+  processesMark: Gauge,
+  networkPulse: Network,
+  storageMark: HardDrives,
+  drive: HardDrive,
+  graphics: GraphicsCard,
+  shield: ShieldCheck,
+  display: Desktop,
+  networkNodes: ArrowsClockwise,
+  winMinus: Minus,
+  winMaximize: ArrowSquareOut,
+  winClose: X,
+  update: CloudArrowDown,
+} as const satisfies Record<string, ComponentType<IconProps>>;
 
-export type IconName = keyof typeof ICONS;
+export type IconName = "brand" | keyof typeof PHOSPHOR_MAP;
 
-export function Icon({ name, size = 18 }: { name: IconName; size?: 16 | 18 | 28 }) {
+export function Icon({
+  name,
+  size = 18,
+}: {
+  name: IconName;
+  size?: 14 | 16 | 18 | 20 | 28;
+}) {
+  if (name === "brand") {
+    return (
+      <span className={`icon-wrap s-${size} brand-raw`} aria-hidden="true">
+        <img src={brand} alt="" width={size} height={size} draggable={false} />
+      </span>
+    );
+  }
+
+  const Comp = PHOSPHOR_MAP[name];
+  const isWin = name === "winMinus" || name === "winMaximize" || name === "winClose";
   return (
-    <span className={`icon-wrap s-${size}`}>
-      <img src={ICONS[name]} alt="" width={size} height={size} draggable={false} />
+    <span className={`icon-wrap s-${size}`} aria-hidden="true">
+      <Comp size={size} weight={isWin ? "bold" : "duotone"} />
     </span>
   );
 }

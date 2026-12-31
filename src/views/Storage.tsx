@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { DriveInfo, SpacePrediction, StorageEntry, StorageScanResult } from "../types";
@@ -14,9 +15,11 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function StorageView({ notify }: Props) {
-  const [drives, setDrives] = useState<DriveInfo[]>([]);
-  const [root, setRoot] = useState("C:\\");
-  const [scan, setScan] = useState<StorageScanResult | null>(null);
+  const [drives, setDrives] = useState<DriveInfo[]>(() => getCached("drives") ?? []);
+  const [root, setRoot] = useState(() => getCached<string>("storage:lastRoot") ?? "C:\\");
+  const [scan, setScan] = useState<StorageScanResult | null>(() =>
+    getCached<StorageScanResult>(`storage:${getCached<string>("storage:lastRoot") ?? "C:\\"}`),
+  );
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sortBy, setSortBy] = useState("size");
@@ -24,23 +27,29 @@ export default function StorageView({ notify }: Props) {
   const [category, setCategory] = useState("All");
   const [deep, setDeep] = useState(true);
   const [prediction, setPrediction] = useState<SpacePrediction | null>(null);
-  const [pathStack, setPathStack] = useState<string[]>(["C:\\"]);
+  const [pathStack, setPathStack] = useState<string[]>([root]);
   const { ask, modal } = useConfirm();
   const busy = useBusy();
 
   useEffect(() => {
     api.drives().then((d) => {
+      setCached("drives", d);
       setDrives(d);
-      if (d[0]) {
+      if (!getCached("storage:lastRoot") && d[0]) {
         setRoot(d[0].mountPoint);
         setPathStack([d[0].mountPoint]);
       }
     });
   }, []);
 
-  const runScan = async (target = root, deepScan = deep) => {
+  const runScan = async (target = root, deepScan = deep, forceFresh = false) => {
     if (loading) return;
     setLoading(true);
+    if (forceFresh) {
+      await api.clearStorageCache().catch(() => undefined);
+    }
+    const cachedHit = !forceFresh ? getCached<StorageScanResult>(`storage:${target}`) : null;
+    if (cachedHit) setScan(cachedHit);
     busy.begin("storage", deepScan ? "Deep storage scan" : "Quick storage scan");
     try {
       const result = await api.scanStorage({
@@ -53,14 +62,16 @@ export default function StorageView({ notify }: Props) {
         category: category === "All" ? null : category,
         deep: deepScan,
       });
+      setCached(`storage:${target}`, result, result.elapsedMs);
+      setCached("storage:lastRoot", target);
       setScan(result);
       setRoot(target);
       setSelected(new Set());
       setPrediction(null);
       if (deepScan && result.totalScannedBytes < 1024 * 1024 * 1024) {
-        notify("Deep scan finished — if totals still look small, elevate as Administrator and rescan.");
+        notify("Deep scan finished. Elevate as Administrator to inspect protected system folders.");
       } else {
-        notify(`Scan done · ${formatBytes(result.totalScannedBytes)} in ${result.elapsedMs} ms`);
+        notify(`Scan done: ${formatBytes(result.totalScannedBytes)} in ${result.elapsedMs} ms`);
       }
     } catch (e) {
       notify(String(e));
@@ -71,7 +82,7 @@ export default function StorageView({ notify }: Props) {
   };
 
   useEffect(() => {
-    if (root) void runScan(root, true);
+    if (root && !scan) void runScan(root, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -115,8 +126,8 @@ export default function StorageView({ notify }: Props) {
     busy.begin("delete", `Removing ${paths.length} item(s)`);
     try {
       const result = await api.deletePaths(paths);
-      notify(`Freed ${formatBytes(result.freedBytes)}; ${result.failed.length} failed`);
-      await runScan(root);
+      notify(`Freed ${formatBytes(result.freedBytes)} (${result.failed.length} failed)`);
+      await runScan(root, deep, false);
     } catch (e) {
       notify(String(e));
     } finally {
@@ -130,14 +141,14 @@ export default function StorageView({ notify }: Props) {
       return;
     }
     setPathStack((s) => [...s, entry.path]);
-    void runScan(entry.path);
+    void runScan(entry.path, deep, false);
   };
 
   const goUp = () => {
     if (pathStack.length <= 1) return;
     const next = pathStack.slice(0, -1);
     setPathStack(next);
-    void runScan(next[next.length - 1]);
+    void runScan(next[next.length - 1], deep, false);
   };
 
   const driveValue =
@@ -152,14 +163,14 @@ export default function StorageView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Storage"
-        subtitle="Full recursive folder sizes — Steam, Program Files, Users, and every visible root entry. Elevate for System Volume Information / pagefile."
+        subtitle="Direct NTFS $MFT volume reader with parallel Win32 fallback and bottom-up folder cache."
       >
         <Field label="Drive">
           <select
             value={driveValue}
             onChange={(e) => {
               setPathStack([e.target.value]);
-              void runScan(e.target.value);
+              void runScan(e.target.value, deep, false);
             }}
           >
             {drives.map((d) => (
@@ -193,17 +204,16 @@ export default function StorageView({ notify }: Props) {
           <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} />
           Deep sizes
         </label>
-        <Button
-          variant="primary"
-          disabled={loading}
-          onClick={() => runScan(root, deep)}
-        >
-          {loading ? "Deep scanning…" : "Rescan"}
+        <Button variant="primary" disabled={loading} onClick={() => runScan(root, deep, true)}>
+          {loading ? "Scanning..." : "Rescan"}
         </Button>
       </ViewHead>
 
       {activeDrive && (
-        <Panel className="drive-summary" title="Volume capacity">
+        <Panel
+          title="Volume capacity"
+          extra={scan ? <Chip tone="safe">{scan.elapsedMs} ms</Chip> : null}
+        >
           <div className="drive-summary-grid">
             <div>
               <div className="kicker">Total</div>
@@ -218,17 +228,15 @@ export default function StorageView({ notify }: Props) {
               <div className="mono">{formatBytes(activeDrive.freeBytes)}</div>
             </div>
             <div>
-              <div className="kicker">Accounted in this folder</div>
-              <div className="mono">{scan ? formatBytes(scan.totalScannedBytes) : "—"}</div>
+              <div className="kicker">Accounted here</div>
+              <div className="mono">{scan ? formatBytes(scan.totalScannedBytes) : "-"}</div>
             </div>
           </div>
           <Meter value={activeDrive.usedPercent} tone="disk" />
           {scan?.unaccountedBytes != null && scan.unaccountedBytes > 50 * 1024 * 1024 && (
             <div className="sub" style={{ marginTop: 10 }}>
-              About {formatBytes(scan.unaccountedBytes)} of used space is not listed here (
-              {accountedPct.toFixed(0)}% accounted). Typical gaps: pagefile/hiberfil, System Volume
-              Information, locked files, or other folders — run as Administrator and open each large
-              folder. Inaccessible entries: {scan.inaccessibleCount ?? 0}.
+              {formatBytes(scan.unaccountedBytes)} of used space is outside this folder ({accountedPct.toFixed(0)}%
+              accounted). Protected system files or locked entries skipped: {scan.inaccessibleCount ?? 0}.
             </div>
           )}
         </Panel>
@@ -237,17 +245,20 @@ export default function StorageView({ notify }: Props) {
       <div className="split">
         <Panel>
           <div className="toolbar spaced">
-            <Button onClick={goUp} disabled={pathStack.length <= 1}>
+            <Button className="compact" onClick={goUp} disabled={pathStack.length <= 1}>
               Up
             </Button>
-            <span className="mono path">{root}</span>
-            <Button onClick={predict} disabled={!selected.size}>
+            <span className="mono path" style={{ color: "var(--ca-ink-2)" }}>
+              {root}
+            </span>
+            <Button className="compact" onClick={predict} disabled={!selected.size}>
               Predict space
             </Button>
-            <Button variant="danger" onClick={deleteSelected} disabled={!selected.size}>
+            <Button className="compact" variant="danger" onClick={deleteSelected} disabled={!selected.size}>
               Delete selected
             </Button>
             <Button
+              className="compact"
               disabled={!selected.size}
               onClick={() => {
                 const first = [...selected][0];
@@ -265,7 +276,7 @@ export default function StorageView({ notify }: Props) {
                   <th>Name</th>
                   <th>Category</th>
                   <th>Size</th>
-                  <th>% of listed</th>
+                  <th>Share</th>
                   <th>Type</th>
                 </tr>
               </thead>
@@ -320,13 +331,13 @@ export default function StorageView({ notify }: Props) {
               </tbody>
             </table>
             {!scan?.entries.length && !loading && (
-              <div className="empty">No entries for this filter. Try Min MB = 0 and Deep sizes on.</div>
+              <div className="empty">No entries match this filter. Try Min MB = 0 with Deep sizes enabled.</div>
             )}
           </div>
           {scan && (
             <div className="foot-note">
-              {scan.dirCount} folders · {scan.fileCount} files · {formatBytes(scan.totalScannedBytes)}{" "}
-              listed · {scan.elapsedMs} ms
+              {scan.dirCount} folders · {scan.fileCount} files · {formatBytes(scan.totalScannedBytes)} listed ·{" "}
+              {scan.elapsedMs} ms
               {scan.deep ? " · deep" : " · shallow"}
               {scan.truncated ? " · truncated" : ""}
               {(scan.inaccessibleCount ?? 0) > 0 ? ` · ${scan.inaccessibleCount} inaccessible` : ""}
@@ -339,8 +350,7 @@ export default function StorageView({ notify }: Props) {
             <>
               <div className="big">{formatBytes(prediction.freeAfterBytes)} free</div>
               <div className="sub">
-                Now free {formatBytes(prediction.currentFreeBytes)} on {prediction.drive} →{" "}
-                {prediction.usedAfterPercent.toFixed(1)}% used
+                Currently {formatBytes(prediction.currentFreeBytes)} free on {prediction.drive} ({prediction.usedAfterPercent.toFixed(1)}% used after)
               </div>
               <div className="reclaim-strip">
                 <span>Reclaim</span>
@@ -367,8 +377,7 @@ export default function StorageView({ notify }: Props) {
             </>
           ) : (
             <div className="empty">
-              Select folders (e.g. Steam, Downloads) then predict reclaim. Double-click a folder to
-              drill in; double-click a file to reveal in Explorer.
+              Select folders or files, then run Predict space. Double-click any folder to drill in.
             </div>
           )}
         </Panel>

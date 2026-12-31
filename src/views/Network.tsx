@@ -1,37 +1,45 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes } from "../lib/format";
 import type { NetworkAdapter } from "../types";
 import { Button } from "../components/Button";
+import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Icon } from "../components/Icon";
 import { Panel } from "../components/Panel";
-import { StatCard } from "../components/StatCard";
 import { ViewHead } from "../components/ViewHead";
 
 type Props = { notify: (m: string) => void };
 
 export default function NetworkView({ notify }: Props) {
-  const [adapters, setAdapters] = useState<NetworkAdapter[]>([]);
-  const [ip, setIp] = useState<{ adapter: string; details: string }[]>([]);
+  const [adapters, setAdapters] = useState<NetworkAdapter[]>(() => getCached("net-adapters") ?? []);
+  const [ip, setIp] = useState<{ adapter: string; details: string }[]>(() => getCached("ipconfig") ?? []);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const t0 = performance.now();
     try {
-      setAdapters(await api.networkAdapters());
-      setIp(await api.ipconfig());
+      const [aRes, ipRes] = await Promise.all([
+        timedFetch("net-adapters", () => api.networkAdapters()),
+        timedFetch("ipconfig", () => api.ipconfig()),
+      ]);
+      setAdapters(aRes.data);
+      setIp(ipRes.data);
+      setLatencyMs(Math.max(0.1, performance.now() - t0));
     } catch (e) {
       notify(String(e));
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
     const id = window.setInterval(() => {
       api.networkAdapters().then(setAdapters).catch(() => undefined);
-    }, 2000);
+    }, 1500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [load]);
 
   const renew = async () => {
     const ok = await ask({
@@ -45,7 +53,8 @@ export default function NetworkView({ notify }: Props) {
 
   return (
     <div className="view">
-      <ViewHead title="Network" subtitle="Adapters, traffic counters, ipconfig details, DNS flush and renew.">
+      <ViewHead title="Network" subtitle="Live network adapters, traffic counters, ipconfig details, and DNS controls.">
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Button onClick={load}>Refresh</Button>
         <Button onClick={() => api.runControl("flush-dns").then(notify).catch((e) => notify(String(e)))}>
           Flush DNS
@@ -54,35 +63,35 @@ export default function NetworkView({ notify }: Props) {
           Release / Renew
         </Button>
         <Button onClick={() => api.runControl("winx-ncpa").then(notify).catch((e) => notify(String(e)))}>
-          Connections (Win+X)
+          Connections
         </Button>
       </ViewHead>
 
-      <div className="grid-cards">
+      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(290px, 1fr))" }}>
         {adapters.map((a) => (
-          <div key={a.name} className="stat-card panel">
-            <StatCard
-              plain
-              label="Adapter"
-              value={a.name}
-              icon={<Icon name="networkNodes" size={18} />}
-              sub={
-                <>
-                  ↓ {formatBytes(a.receivedBytes)} · ↑ {formatBytes(a.transmittedBytes)}
-                  <br />
-                  Packets {a.packetsReceived} / {a.packetsTransmitted}
-                  <br />
-                  Errors {a.errorsOnReceived} / {a.errorsOnTransmitted}
-                </>
-              }
-            />
-            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <div key={a.name} className="stat-card">
+            <div className="stat-top">
+              <div className="label">Adapter</div>
+              <span className="icon-well">
+                <Icon name="networkNodes" size={16} />
+              </span>
+            </div>
+            <div className="value" style={{ fontSize: 18, marginTop: 8 }}>
+              {a.name}
+            </div>
+            <div className="sub mono">
+              Rx {formatBytes(a.receivedBytes)} · Tx {formatBytes(a.transmittedBytes)}
+              <br />
+              Packets {a.packetsReceived} / {a.packetsTransmitted} · Errors {a.errorsOnReceived}/
+              {a.errorsOnTransmitted}
+            </div>
+            <div className="toolbar" style={{ marginTop: 14 }}>
               <Button
                 className="compact"
                 onClick={async () => {
                   const ok = await ask({
                     title: "Enable adapter",
-                    message: `Enable network adapter “${a.name}”?`,
+                    message: `Enable network adapter "${a.name}"?`,
                     confirmLabel: "Enable",
                   });
                   if (!ok) return;
@@ -97,7 +106,7 @@ export default function NetworkView({ notify }: Props) {
                 onClick={async () => {
                   const ok = await ask({
                     title: "Disable adapter",
-                    message: `Disable “${a.name}”? You may lose connectivity.`,
+                    message: `Disable "${a.name}"? You may lose connectivity.`,
                     confirmLabel: "Disable",
                   });
                   if (!ok) return;
@@ -111,7 +120,7 @@ export default function NetworkView({ notify }: Props) {
         ))}
       </div>
 
-      <Panel title="ipconfig">
+      <Panel title="IP configuration" extra={<Chip>{ip.length} interfaces</Chip>}>
         <div className="table-wrap" style={{ maxHeight: "calc(100vh - 420px)" }}>
           <table className="data">
             <thead>
@@ -123,7 +132,7 @@ export default function NetworkView({ notify }: Props) {
             <tbody>
               {ip.map((e) => (
                 <tr key={e.adapter}>
-                  <td>{e.adapter}</td>
+                  <td style={{ fontWeight: 500 }}>{e.adapter}</td>
                   <td>
                     <pre className="ip-pre">{e.details}</pre>
                   </td>

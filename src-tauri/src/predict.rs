@@ -1,43 +1,56 @@
 use crate::models::{PredictRequest, PredictionItem, SpacePrediction};
 use crate::storage::{list_drives, path_size};
+use rayon::prelude::*;
 
 pub fn predict(req: PredictRequest) -> SpacePrediction {
-    let mut items = Vec::new();
+    let mut items: Vec<PredictionItem> = Vec::new();
 
     if let Some(paths) = req.paths {
-        for path in paths {
-            let bytes = path_size(&path);
-            items.push(PredictionItem {
-                label: path.clone(),
-                path: Some(path),
-                bytes,
-                kind: "path".into(),
-            });
-        }
+        let mut p_items: Vec<PredictionItem> = paths
+            .into_par_iter()
+            .map(|path| {
+                let bytes = path_size(&path);
+                PredictionItem {
+                    label: path.clone(),
+                    path: Some(path),
+                    bytes,
+                    kind: "path".into(),
+                }
+            })
+            .collect();
+        items.append(&mut p_items);
     }
 
     if let Some(temps) = req.temp_paths {
-        for path in temps {
-            let bytes = path_size(&path);
-            items.push(PredictionItem {
-                label: path.clone(),
-                path: Some(path),
-                bytes,
-                kind: "temp".into(),
-            });
-        }
+        let mut t_items: Vec<PredictionItem> = temps
+            .into_par_iter()
+            .map(|path| {
+                let bytes = path_size(&path);
+                PredictionItem {
+                    label: path.clone(),
+                    path: Some(path),
+                    bytes,
+                    kind: "temp".into(),
+                }
+            })
+            .collect();
+        items.append(&mut t_items);
     }
 
     if let Some(app_ids) = req.app_ids {
-        for id in app_ids {
-            let bytes = crate::apps::app_size_bytes(&id);
-            items.push(PredictionItem {
-                label: id.clone(),
-                path: None,
-                bytes,
-                kind: "app".into(),
-            });
-        }
+        let mut a_items: Vec<PredictionItem> = app_ids
+            .into_par_iter()
+            .map(|id| {
+                let bytes = crate::apps::app_size_bytes(&id);
+                PredictionItem {
+                    label: id.clone(),
+                    path: None,
+                    bytes,
+                    kind: "app".into(),
+                }
+            })
+            .collect();
+        items.append(&mut a_items);
     }
 
     let reclaimable: u64 = items.iter().map(|i| i.bytes).sum();

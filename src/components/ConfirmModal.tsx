@@ -36,7 +36,7 @@ export function ConfirmModal({
   return (
     <div className="modal-back" role="presentation" onMouseDown={onCancel}>
       <div
-        className="modal"
+        className="modal ca-modal-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"

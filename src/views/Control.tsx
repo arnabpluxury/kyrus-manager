@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import type { ControlAction } from "../types";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
@@ -21,12 +22,19 @@ const GROUP_ORDER = [
 ];
 
 export default function ControlView({ notify }: Props) {
-  const [actions, setActions] = useState<ControlAction[]>([]);
+  const [actions, setActions] = useState<ControlAction[]>(() => getCached("control-catalog") ?? []);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [group, setGroup] = useState("All");
 
   useEffect(() => {
-    api.controlCatalog().then(setActions).catch((e) => notify(String(e)));
+    api
+      .controlCatalog()
+      .then((rows) => {
+        setCached("control-catalog", rows);
+        setActions(rows);
+      })
+      .catch((e) => notify(String(e)));
   }, [notify]);
 
   const availableGroups = useMemo(() => {
@@ -35,7 +43,7 @@ export default function ControlView({ notify }: Props) {
   }, [actions]);
 
   const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     const map = new Map<string, ControlAction[]>();
     for (const action of actions) {
       if (group !== "All" && action.group !== group) continue;
@@ -49,7 +57,7 @@ export default function ControlView({ notify }: Props) {
       if (!GROUP_ORDER.includes(g)) ordered.push([g, items]);
     }
     return ordered;
-  }, [actions, query, group]);
+  }, [actions, deferredQuery, group]);
 
   const run = async (id: string) => {
     try {
@@ -63,13 +71,13 @@ export default function ControlView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Control Center"
-        subtitle={`${actions.length} tools across ${availableGroups.length - 1} groups — Settings, Hardware, Security, Diagnostics, Network, Storage, Power, Legacy, GPU.`}
+        subtitle={`${actions.length} native Windows launchers across ${Math.max(0, availableGroups.length - 1)} categories.`}
       >
         <Field label="Search">
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Settings, tools, diagnostics"
+            placeholder="Settings, MMC snap-ins, diagnostics"
           />
         </Field>
         <Field label="Group">
@@ -90,12 +98,12 @@ export default function ControlView({ notify }: Props) {
           </div>
           <div className="tile-grid">
             {items.map((a) => (
-              <button key={a.id} type="button" className="stat-card panel" onClick={() => run(a.id)}>
+              <button key={a.id} type="button" className="stat-card" onClick={() => run(a.id)}>
                 <div className="label">{a.group}</div>
-                <div className="value" style={{ fontSize: 18, lineHeight: "24px" }}>
+                <div className="value" style={{ fontSize: 16.5, marginTop: 6 }}>
                   {a.title}
                 </div>
-                <div className="sub tile-desc">{a.description}</div>
+                <div className="sub tile-desc">{a.description.replace(/—/g, ":")}</div>
               </button>
             ))}
           </div>

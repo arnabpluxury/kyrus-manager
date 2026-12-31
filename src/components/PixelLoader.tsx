@@ -29,50 +29,43 @@ export function idleBusy(): BusyState {
   return { ...EMPTY };
 }
 
-/** Modern dimmed overlay — no heavy card; Windows-like progress with more detail. */
+/**
+ * ClivneDesk v5 Blurry Edge-Wave + Creamy Floating Capsule HUD.
+ * Replaces generic AI progress boxes with silky atmospheric edge blur and a borderless floating pill dock.
+ */
 export function PixelLoader({ state }: { state: BusyState }) {
   if (!state.active) return null;
 
   const pct = state.indeterminate ? null : Math.min(100, Math.max(0, state.percent));
 
   return (
-    <div className="work-overlay" role="status" aria-live="polite" aria-busy="true">
-      <div className="work-overlay-veil" aria-hidden />
-      <div className="work-sheet">
-        <div className="work-mark-wrap" aria-hidden>
-          <img src={logoMark} alt="" className="work-mark" draggable={false} />
-          <span className="work-orbit" />
+    <div className="clivne-blur-stage" role="status" aria-live="polite" aria-busy="true">
+      <div className="clivne-edge-aurora" aria-hidden="true" />
+      <div className="clivne-dock-pill">
+        <div className="clivne-dock-emblem" aria-hidden="true">
+          <img src={logoMark} alt="" draggable={false} />
         </div>
 
-        <div className="work-copy">
-          <div className="work-title">{state.title || "Working"}</div>
-          <div className="work-phase mono">{state.phase || "…"}</div>
-          <div className="work-detail" title={state.detail}>
-            {state.detail || "Please wait"}
+        <div className="clivne-dock-copy">
+          <div className="clivne-dock-row">
+            <span className="clivne-dock-title">{state.title || "Working"}</span>
+            {state.bytesSoFar > 0 && (
+              <span className="clivne-dock-stat mono">{formatBytes(state.bytesSoFar)}</span>
+            )}
+          </div>
+          <div className="clivne-dock-detail" title={state.detail}>
+            {state.detail || "Running native Win32 engine"}
+          </div>
+          <div className="clivne-dock-track" aria-hidden="true">
+            <div
+              className={`clivne-dock-fill${pct == null ? " indeterminate" : ""}`}
+              style={pct != null ? { transform: `scaleX(${Math.max(0.03, pct / 100)})` } : undefined}
+            />
           </div>
         </div>
 
-        <div className="work-track" aria-hidden>
-          <div
-            className={`work-fill${pct == null ? " indeterminate" : ""}`}
-            style={pct != null ? { width: `${pct}%` } : undefined}
-          />
-        </div>
-
-        <div className="work-meta mono">
-          {pct != null ? (
-            <>
-              <span className="work-pct">{pct.toFixed(0)}%</span>
-              {state.total > 0 && (
-                <span>
-                  {state.current}/{state.total}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="work-pulse-label">In progress</span>
-          )}
-          {state.bytesSoFar > 0 && <span>{formatBytes(state.bytesSoFar)}</span>}
+        <div className="clivne-dock-pct mono">
+          {pct != null ? `${pct.toFixed(0)}%` : "Live"}
         </div>
       </div>
     </div>

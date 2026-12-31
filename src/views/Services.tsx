@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import type { ServiceInfo } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -11,29 +12,33 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function ServicesView({ notify }: Props) {
-  const [list, setList] = useState<ServiceInfo[]>([]);
+  const [list, setList] = useState<ServiceInfo[]>(() => getCached("services") ?? []);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [statusFilter, setStatusFilter] = useState("All");
   const [loading, setLoading] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      setList(await api.services());
+      const { data, elapsedMs } = await timedFetch("services", () => api.services());
+      setList(data);
+      setLatencyMs(elapsedMs);
     } catch (e) {
       notify(String(e));
     } finally {
       setLoading(false);
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return list.filter((s) => {
       if (statusFilter !== "All" && s.status !== statusFilter) return false;
       if (!q) return true;
@@ -44,7 +49,7 @@ export default function ServicesView({ notify }: Props) {
         (s.binaryPath ?? "").toLowerCase().includes(q)
       );
     });
-  }, [list, query, statusFilter]);
+  }, [list, deferredQuery, statusFilter]);
 
   const act = async (
     name: string,
@@ -54,13 +59,15 @@ export default function ServicesView({ notify }: Props) {
     if (action === "stop" || action === "disabled" || action === "restart") {
       const ok = await ask({
         title: label,
-        message: `${label} “${name}”? Dependent apps may be affected.`,
+        message: `${label} "${name}"? Dependent apps or features may be affected.`,
         confirmLabel: label,
       });
       if (!ok) return;
     }
+    const t0 = performance.now();
     try {
-      notify(await api.controlService(name, action));
+      const msg = await api.controlService(name, action);
+      notify(`${msg} (${(performance.now() - t0).toFixed(1)} ms)`);
       await load();
     } catch (e) {
       notify(String(e));
@@ -71,8 +78,9 @@ export default function ServicesView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Services"
-        subtitle="Full Windows services console — icons from binaries, start/stop/restart/pause, startup type, paths always visible."
+        subtitle="Native Win32 Service Control Manager console with direct start, stop, restart, pause, and startup type controls."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Field label="Search">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, path, description" />
         </Field>
@@ -85,15 +93,15 @@ export default function ServicesView({ notify }: Props) {
           </select>
         </Field>
         <Button onClick={load} disabled={loading}>
-          {loading ? "Loading…" : "Refresh"}
+          {loading ? "Syncing..." : "Refresh"}
         </Button>
         <Button onClick={() => api.runControl("services-msc").then(notify).catch((e) => notify(String(e)))}>
           Classic MMC
         </Button>
       </ViewHead>
 
-      <Panel extra={<Chip>{filtered.length} shown</Chip>}>
-        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 220px)" }}>
+      <Panel title="Windows services" extra={<Chip>{filtered.length} shown</Chip>}>
+        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 250px)" }}>
           <table className="data">
             <thead>
               <tr>
@@ -115,13 +123,13 @@ export default function ServicesView({ notify }: Props) {
                         <div className="app-icon fallback">{(s.displayName || s.name).slice(0, 1)}</div>
                       )}
                       <div>
-                        <div>{s.displayName || s.name}</div>
-                        <div className="mono path" style={{ color: "var(--ink-mute)", fontSize: 11 }}>
+                        <div style={{ fontWeight: 500 }}>{s.displayName || s.name}</div>
+                        <div className="mono path" style={{ color: "var(--ca-ink-muted)", fontSize: 11.5 }}>
                           {s.name}
                           {s.binaryPath ? ` · ${s.binaryPath}` : ""}
                         </div>
                         {s.description ? (
-                          <div className="sub" style={{ fontSize: 11, maxWidth: 420 }}>
+                          <div className="sub path" style={{ fontSize: 11.5, maxWidth: 420, marginTop: 2 }}>
                             {s.description}
                           </div>
                         ) : null}
@@ -136,9 +144,9 @@ export default function ServicesView({ notify }: Props) {
                   <td>
                     <Chip>{s.startType}</Chip>
                   </td>
-                  <td className="mono">{s.pid ?? "—"}</td>
+                  <td className="mono">{s.pid ?? "-"}</td>
                   <td>
-                    <div className="toolbar" style={{ flexWrap: "wrap", gap: 4 }}>
+                    <div className="toolbar" style={{ gap: 5 }}>
                       <Button className="compact" onClick={() => act(s.name, "start", "Start")}>
                         Start
                       </Button>
@@ -147,12 +155,6 @@ export default function ServicesView({ notify }: Props) {
                       </Button>
                       <Button className="compact" onClick={() => act(s.name, "restart", "Restart")}>
                         Restart
-                      </Button>
-                      <Button className="compact" onClick={() => act(s.name, "pause", "Pause")}>
-                        Pause
-                      </Button>
-                      <Button className="compact" onClick={() => act(s.name, "continue", "Continue")}>
-                        Continue
                       </Button>
                       <Button className="compact" onClick={() => act(s.name, "auto", "Automatic")}>
                         Auto
@@ -169,6 +171,7 @@ export default function ServicesView({ notify }: Props) {
               ))}
             </tbody>
           </table>
+          {!filtered.length && !loading && <div className="empty">No services matched this filter.</div>}
         </div>
       </Panel>
       {modal}

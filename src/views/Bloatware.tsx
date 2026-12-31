@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import type { BloatItem, BloatScanResult } from "../types";
 import { Button } from "../components/Button";
@@ -13,18 +14,19 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 const severityTone = (s: string) => {
-  if (s === "critical") return "danger" as const;
-  if (s === "high") return "danger" as const;
+  if (s === "critical" || s === "high") return "danger" as const;
   if (s === "medium") return "warn" as const;
   return "neutral" as const;
 };
 
 export default function BloatwareView({ notify }: Props) {
-  const [result, setResult] = useState<BloatScanResult | null>(null);
+  const [result, setResult] = useState<BloatScanResult | null>(() => getCached("bloatware"));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [kind, setKind] = useState("All");
   const [q, setQ] = useState("");
+  const deferredQ = useDeferredValue(q);
   const [loading, setLoading] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const busy = useBusy();
   const { ask, modal } = useConfirm();
 
@@ -32,11 +34,15 @@ export default function BloatwareView({ notify }: Props) {
     if (loading) return;
     setLoading(true);
     busy.begin("bloatware", "Bloatware Free scan");
+    const t0 = performance.now();
     try {
       const res = await api.scanBloatware();
+      const ms = Math.max(0.1, performance.now() - t0);
+      setCached("bloatware", res, ms);
       setResult(res);
+      setElapsedMs(ms);
       setSelected(new Set(res.items.filter((i) => i.severity === "high" || i.severity === "critical").map((i) => i.id)));
-      notify(`Scan done · ${res.bloatCount} bloat · ${res.threatCount} threats · ${res.scannedPackages} packages`);
+      notify(`Scan done in ${ms.toFixed(0)} ms: ${res.bloatCount} bloat, ${res.threatCount} threats`);
     } catch (e) {
       notify(String(e));
     } finally {
@@ -48,14 +54,14 @@ export default function BloatwareView({ notify }: Props) {
   const items = useMemo(() => {
     let rows = result?.items ?? [];
     if (kind !== "All") rows = rows.filter((i) => i.kind === kind);
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     if (needle) {
       rows = rows.filter((i) =>
         `${i.name} ${i.reason} ${i.publisher} ${i.kind}`.toLowerCase().includes(needle),
       );
     }
     return rows;
-  }, [result, kind, q]);
+  }, [result, kind, deferredQ]);
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -73,7 +79,7 @@ export default function BloatwareView({ notify }: Props) {
     if (!ids.length) return;
     const ok = await ask({
       title: "Remove selected items",
-      message: `Permanently remove ${ids.length} item(s)? AppX packages and provisioned OEM apps will be uninstalled. Services will be stopped & disabled. Threats trigger a Defender quick scan. This requires admin for full effect.`,
+      message: `Remove ${ids.length} item(s)? AppX and provisioned OEM apps will be uninstalled, services disabled, and Defender threats scanned.`,
       confirmLabel: "Remove",
     });
     if (!ok) return;
@@ -83,10 +89,9 @@ export default function BloatwareView({ notify }: Props) {
       const failed = rows.filter((r) => !r.ok);
       notify(
         failed.length
-          ? `Done with ${failed.length} failure(s) — see toast details`
+          ? `Done with ${failed.length} failure(s): ${failed[0].message}`
           : `Removed ${rows.length} item(s)`,
       );
-      if (failed[0]) notify(failed[0].message);
       await scan();
     } catch (e) {
       notify(String(e));
@@ -98,8 +103,9 @@ export default function BloatwareView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Bloatware Free"
-        subtitle="Full-PC transparent scan — Store junk, provisioned OEM apps, Defender threats, and noisy services. Select → one-click remove with admin rights."
+        subtitle="Transparent scan for Store clutter, provisioned OEM apps, Defender detections, and telemetry services."
       >
+        {elapsedMs != null && <Chip tone="safe">{elapsedMs.toFixed(0)} ms</Chip>}
         <Field label="Filter">
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option>All</option>
@@ -113,34 +119,31 @@ export default function BloatwareView({ notify }: Props) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or reason" />
         </Field>
         <Button variant="primary" onClick={scan} disabled={loading}>
-          {loading ? "Scanning…" : "Scan PC"}
+          {loading ? "Scanning..." : "Scan PC"}
         </Button>
         <Button onClick={selectVisible} disabled={!items.length}>
           Select visible
         </Button>
         <Button variant="danger" onClick={removeSelected} disabled={!selected.size}>
-          Uninstall / remediate ({selected.size})
-        </Button>
-        <Button onClick={() => api.relaunchAdmin().then(() => notify("Relaunching elevated…")).catch((e) => notify(String(e)))}>
-          Elevate admin
+          Remediate ({selected.size})
         </Button>
       </ViewHead>
 
       {result && (
-        <div className="grid-cards" style={{ marginBottom: 16 }}>
-          <StatCard label="Packages scanned" value={String(result.scannedPackages)} />
-          <StatCard label="Bloat flagged" value={String(result.bloatCount)} />
-          <StatCard label="Threats" value={String(result.threatCount)} />
+        <div className="grid-cards">
+          <StatCard label="Packages scanned" value={result.scannedPackages} />
+          <StatCard label="Bloat flagged" value={result.bloatCount} />
+          <StatCard label="Threats" value={result.threatCount} />
           <StatCard
-            label="Elevation"
-            value={result.elevated ? "Administrator" : "Limited"}
-            sub={result.elevated ? "Full removal available" : "Elevate for OEM / services"}
+            label="Access level"
+            value={result.elevated ? "Admin" : "Standard"}
+            sub={result.elevated ? "Full removal available" : "Elevate for OEM and services"}
           />
         </div>
       )}
 
       {result?.notes?.length ? (
-        <Panel title="Transparency notes" subtitle="Every action is visible — nothing silent.">
+        <Panel title="Scan notes" subtitle="Every action is explicit and requires confirmation">
           <ul className="note-list">
             {result.notes.map((n) => (
               <li key={n}>{n}</li>
@@ -161,7 +164,7 @@ export default function BloatwareView({ notify }: Props) {
                 <th>Name</th>
                 <th>Kind</th>
                 <th>Severity</th>
-                <th>Why flagged</th>
+                <th>Reason</th>
                 <th>Publisher</th>
                 <th>Version</th>
               </tr>
@@ -179,30 +182,31 @@ export default function BloatwareView({ notify }: Props) {
                     />
                   </td>
                   <td>
-                    <div>{i.name}</div>
-                    {i.path ? <div className="sub path mono">{i.path}</div> : null}
+                    <div style={{ fontWeight: 500 }}>{i.name}</div>
+                    {i.path ? (
+                      <div className="sub path mono" style={{ fontSize: 11.5 }}>
+                        {i.path}
+                      </div>
+                    ) : null}
                   </td>
                   <td>
                     <Chip>{i.kind}</Chip>
-                    {i.provisioned ? <Chip tone="warn">provisioned</Chip> : null}
                   </td>
                   <td>
                     <Chip tone={severityTone(i.severity)}>{i.severity}</Chip>
                   </td>
                   <td>{i.reason}</td>
-                  <td className="path">{i.publisher || "—"}</td>
-                  <td className="mono">{i.version || i.details || "—"}</td>
+                  <td className="path">{i.publisher || "-"}</td>
+                  <td className="mono">{i.version || i.details || "-"}</td>
                 </tr>
               ))}
-              {!items.length && (
-                <tr>
-                  <td colSpan={7} className="empty">
-                    {result ? "No items for this filter — run a fresh scan or clear filters." : "Run Scan PC to begin."}
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
+          {!items.length && (
+            <div className="empty">
+              {result ? "No items match this filter." : "Click Scan PC to audit installed packages and services."}
+            </div>
+          )}
         </div>
       </Panel>
       {modal}

@@ -28,7 +28,7 @@ export function AreaChart({
   xRightLabel?: string;
 }) {
   const width = 728;
-  const padBox = { l: 34, r: 8, t: 10, b: 22 };
+  const padBox = { l: 58, r: 8, t: 10, b: 22 };
   const innerW = width - padBox.l - padBox.r;
   const innerH = height - padBox.t - padBox.b;
   const lengths = series.map((s) => s.values.length);

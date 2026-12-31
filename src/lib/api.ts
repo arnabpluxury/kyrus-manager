@@ -27,6 +27,7 @@ import type {
   SystemAbout,
   TempCandidate,
   TreemapNode,
+  UpdateInfo,
   UserSession,
 } from "../types";
 
@@ -37,6 +38,10 @@ export const api = {
   drives: () => invoke<DriveInfo[]>("list_drives"),
   scanStorage: (options: Record<string, unknown>) =>
     invoke<StorageScanResult>("scan_storage", { options }),
+  clearStorageCache: () => invoke<void>("clear_storage_cache"),
+  checkForUpdate: () => invoke<UpdateInfo>("check_for_update"),
+  installUpdate: (url: string, assetName: string, assetSize?: number | null) =>
+    invoke<string>("install_update", { url, assetName, assetSize: assetSize ?? null }),
   largestFiles: (root: string, limit = 200, minSizeBytes = 50 * 1024 * 1024) =>
     invoke<LargeFile[]>("find_largest_files", { root, limit, minSizeBytes }),
   revealInExplorer: (path: string) => invoke<string>("reveal_in_explorer", { path }),

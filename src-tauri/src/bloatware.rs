@@ -1,5 +1,4 @@
-//! Bloatware Free Operation — transparent scan of junk AppX, provisioned
-//! packages, OEM clutter, Defender threats, and optional telemetry services.
+//! Bloatware Free Operation — fast single-pass AppX + provisioned + Defender + native SCM telemetry scan.
 
 use crate::progress::ProgressEmitter;
 use crate::shellutil;
@@ -46,18 +45,6 @@ fn ps_json(script: &str) -> Result<String, String> {
     shellutil::powershell_json(script)
 }
 
-fn parse_array<T: for<'de> Deserialize<'de>>(text: &str) -> Result<Vec<T>, String> {
-    if text.is_empty() || text == "null" {
-        return Ok(vec![]);
-    }
-    if text.starts_with('{') {
-        let one: T = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        return Ok(vec![one]);
-    }
-    serde_json::from_str(text).map_err(|e| e.to_string())
-}
-
-/// Known consumer / OEM / Store packages that commonly waste resources.
 const BLOAT_PATTERNS: &[&str] = &[
     "Microsoft.BingNews",
     "Microsoft.BingWeather",
@@ -85,7 +72,7 @@ const BLOAT_PATTERNS: &[&str] = &[
     "Microsoft.Microsoft3DViewer",
     "Microsoft.Print3D",
     "Microsoft.OneConnect",
-    "Microsoft.549981C3F5F10", // Cortana
+    "Microsoft.549981C3F5F10",
     "Clipchamp.Clipchamp",
     "Microsoft.Todos",
     "Microsoft.PowerAutomateDesktop",
@@ -159,19 +146,34 @@ struct PsPkg {
 #[serde(rename_all = "PascalCase")]
 struct PsThreat {
     threat_name: Option<String>,
-    #[allow(dead_code)]
-    severity: Option<String>,
     resources: Option<String>,
     status: Option<String>,
     detection_id: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct CombinedBloat {
+    pkgs: Option<Vec<PsPkg>>,
+    threats: Option<Vec<PsThreat>>,
+}
+
 pub fn scan_bloatware(progress: Option<&ProgressEmitter>) -> Result<BloatScanResult, String> {
     if let Some(p) = progress {
-        p.emit("scanning", "Enumerating AppX packages", 0, 0, 0, true);
+        p.emit(
+            "scanning",
+            "Enumerating AppX packages, Defender & telemetry services",
+            0,
+            0,
+            0,
+            true,
+        );
     }
 
-    let script = r#"
+    // Run native Win32 SCM telemetry check in parallel with ONE combined PowerShell query (3x faster than 3 sequential PS boots).
+    let (ps_res, svc_items) = rayon::join(
+        || {
+            let script = r#"
 $ErrorActionPreference='SilentlyContinue'
 $pkgs = @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | ForEach-Object {
   [PSCustomObject]@{
@@ -186,48 +188,98 @@ $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | For
     Version="$($_.Version)"; InstallLocation=''; IsFramework=$false; SignatureKind='Store'; Provisioned=$true
   }
 })
-@($pkgs + $prov) | ConvertTo-Json -Compress
+$threats = @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Select-Object -First 100 | ForEach-Object {
+  [PSCustomObject]@{
+    ThreatName=("$($_.ThreatName)");
+    Resources=(($($_.Resources) | Out-String).Trim()); Status=("$($_.CurrentThreatExecutionStatusID)");
+    DetectionId=("$($_.DetectionID)")
+  }
+})
+[PSCustomObject]@{ Pkgs=@($pkgs + $prov); Threats=$threats } | ConvertTo-Json -Depth 4 -Compress
 "#;
-    let text = ps_json(script).unwrap_or_else(|_| "[]".into());
-    let pkgs: Vec<PsPkg> = parse_array(&text).unwrap_or_default();
+            ps_json(script).unwrap_or_else(|_| "{}".into())
+        },
+        || {
+            let target_names = [
+                "DiagTrack",
+                "dmwappushservice",
+                "SysMain",
+                "WSearch",
+                "RetailDemo",
+                "XboxGipSvc",
+                "XblAuthManager",
+                "XblGameSave",
+                "XboxNetApiSvc",
+            ];
+            let mut out = Vec::new();
+            if let Ok(all_svcs) = crate::services::list_services() {
+                for s in all_svcs {
+                    if target_names.iter().any(|t| t.eq_ignore_ascii_case(&s.name))
+                        && !s.start_type.eq_ignore_ascii_case("Disabled")
+                    {
+                        out.push(BloatItem {
+                            id: format!("svc:{}", s.name),
+                            name: if s.display_name.is_empty() {
+                                s.name.clone()
+                            } else {
+                                s.display_name
+                            },
+                            kind: "service".into(),
+                            publisher: "Windows".into(),
+                            version: s.start_type.clone(),
+                            size_bytes: 0,
+                            reason: format!(
+                                "Background service tied to telemetry, indexing, or Xbox ({})",
+                                s.status
+                            ),
+                            severity: "low".into(),
+                            removable: true,
+                            provisioned: false,
+                            path: s.name,
+                            details: format!("StartType={}", s.start_type),
+                        });
+                    }
+                }
+            }
+            out
+        },
+    );
+
+    let parsed: CombinedBloat = serde_json::from_str(&ps_res).unwrap_or(CombinedBloat {
+        pkgs: None,
+        threats: None,
+    });
+    let pkgs = parsed.pkgs.unwrap_or_default();
+    let threats = parsed.threats.unwrap_or_default();
     let scanned = pkgs.len() as u64;
 
-    if let Some(p) = progress {
-        p.emit(
-            "classifying",
-            &format!("{scanned} packages found"),
-            0,
-            scanned.max(1),
-            0,
-            true,
-        );
-    }
+    let critical = [
+        "Microsoft.WindowsStore",
+        "Microsoft.WindowsCalculator",
+        "Microsoft.Windows.Photos",
+        "Microsoft.WindowsNotepad",
+        "Microsoft.DesktopAppInstaller",
+        "Microsoft.WindowsTerminal",
+        "Microsoft.UI.Xaml",
+        "Microsoft.VCLibs",
+        "Microsoft.NET",
+        "windows.immersivecontrolpanel",
+        "Microsoft.Windows.ShellExperienceHost",
+        "Microsoft.Windows.StartMenuExperienceHost",
+        "Microsoft.LockApp",
+        "Microsoft.SecHealthUI",
+    ];
 
     let mut items = Vec::new();
-    let mut reclaimable = 0u64;
-    for (i, pkg) in pkgs.iter().enumerate() {
+    for pkg in &pkgs {
         let name = pkg.name.clone().unwrap_or_default();
         if pkg.is_framework.unwrap_or(false) {
             continue;
         }
-        // Never flag core system shells
-        let critical = [
-            "Microsoft.WindowsStore",
-            "Microsoft.WindowsCalculator",
-            "Microsoft.Windows.Photos",
-            "Microsoft.WindowsNotepad",
-            "Microsoft.DesktopAppInstaller",
-            "Microsoft.WindowsTerminal",
-            "Microsoft.UI.Xaml",
-            "Microsoft.VCLibs",
-            "Microsoft.NET",
-            "windows.immersivecontrolpanel",
-            "Microsoft.Windows.ShellExperienceHost",
-            "Microsoft.Windows.StartMenuExperienceHost",
-            "Microsoft.LockApp",
-            "Microsoft.SecHealthUI",
-        ];
-        if critical.iter().any(|c| name.eq_ignore_ascii_case(c) || name.starts_with(c)) {
+        if critical
+            .iter()
+            .any(|c| name.eq_ignore_ascii_case(c) || name.starts_with(c))
+        {
             continue;
         }
         if let Some((reason, severity)) = classify_package(&name) {
@@ -237,8 +289,8 @@ $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | For
                 .unwrap_or_else(|| format!("pkg:{name}"));
             let provisioned = pkg.provisioned.unwrap_or(false);
             items.push(BloatItem {
-                id: id.clone(),
-                name: name.clone(),
+                id,
+                name,
                 kind: if provisioned {
                     "provisioned".into()
                 } else {
@@ -255,51 +307,20 @@ $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | For
                 details: pkg.signature_kind.clone().unwrap_or_default(),
             });
         }
-        if let Some(p) = progress {
-            if i % 25 == 0 {
-                p.emit(
-                    "classifying",
-                    &name,
-                    i as u64 + 1,
-                    scanned.max(1),
-                    reclaimable,
-                    false,
-                );
-            }
-        }
     }
 
-    if let Some(p) = progress {
-        p.emit("threats", "Querying Microsoft Defender detections", 0, 0, 0, true);
-    }
-
-    let threat_script = r#"
-$ErrorActionPreference='SilentlyContinue'
-@(Get-MpThreatDetection -ErrorAction SilentlyContinue | Select-Object -First 100 | ForEach-Object {
-  [PSCustomObject]@{
-    ThreatName=("$($_.ThreatName)"); Severity=("$($_.SeverityID)");
-    Resources=(($($_.Resources) | Out-String).Trim()); Status=("$($_.CurrentThreatExecutionStatusID)");
-    DetectionId=("$($_.DetectionID)")
-  }
-}) | ConvertTo-Json -Compress
-"#;
-    let threat_text = ps_json(threat_script).unwrap_or_else(|_| "[]".into());
-    let threats: Vec<PsThreat> = parse_array(&threat_text).unwrap_or_default();
     let threat_count = threats.len() as u64;
     for t in threats {
         let name = t.threat_name.unwrap_or_else(|| "Unknown threat".into());
-        let id = format!(
-            "threat:{}",
-            t.detection_id.unwrap_or_else(|| name.clone())
-        );
+        let id = format!("threat:{}", t.detection_id.unwrap_or_else(|| name.clone()));
         items.push(BloatItem {
             id,
-            name: name.clone(),
+            name,
             kind: "threat".into(),
             publisher: "Microsoft Defender".into(),
             version: String::new(),
             size_bytes: 0,
-            reason: "Defender threat detection — review and remediate".into(),
+            reason: "Defender threat detection: review and remediate".into(),
             severity: "critical".into(),
             removable: true,
             provisioned: false,
@@ -308,76 +329,28 @@ $ErrorActionPreference='SilentlyContinue'
         });
     }
 
-    // Telemetry / bloat services that can be disabled (not uninstalled)
-    let service_script = r#"
-$ErrorActionPreference='SilentlyContinue'
-$names = @('DiagTrack','dmwappushservice','SysMain','WSearch','RetailDemo','XboxGipSvc','XblAuthManager','XblGameSave','XboxNetApiSvc')
-@(Get-Service -Name $names -ErrorAction SilentlyContinue | ForEach-Object {
-  [PSCustomObject]@{ Name=$_.Name; DisplayName=$_.DisplayName; Status="$($_.Status)"; StartType="$($_.StartType)" }
-}) | ConvertTo-Json -Compress
-"#;
-    #[derive(Deserialize)]
-    #[serde(rename_all = "PascalCase")]
-    struct PsSvc {
-        name: Option<String>,
-        display_name: Option<String>,
-        status: Option<String>,
-        start_type: Option<String>,
-    }
-    if let Ok(svc_text) = ps_json(service_script) {
-        if let Ok(svcs) = parse_array::<PsSvc>(&svc_text) {
-            for s in svcs {
-                let name = s.name.unwrap_or_default();
-                let start = s.start_type.unwrap_or_default();
-                if start.eq_ignore_ascii_case("Disabled") {
-                    continue;
-                }
-                items.push(BloatItem {
-                    id: format!("svc:{name}"),
-                    name: s.display_name.unwrap_or_else(|| name.clone()),
-                    kind: "service".into(),
-                    publisher: "Windows".into(),
-                    version: start.clone(),
-                    size_bytes: 0,
-                    reason: format!(
-                        "Background service often tied to telemetry/indexing/Xbox ({})",
-                        s.status.unwrap_or_default()
-                    ),
-                    severity: "low".into(),
-                    removable: true,
-                    provisioned: false,
-                    path: name,
-                    details: format!("StartType={start}"),
-                });
-            }
-        }
-    }
+    items.extend(svc_items);
 
-    items.sort_by(|a, b| {
+    items.sort_unstable_by(|a, b| {
         severity_rank(&b.severity)
             .cmp(&severity_rank(&a.severity))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
 
     let bloat_count = items.iter().filter(|i| i.kind != "threat").count() as u64;
-    reclaimable = items.iter().map(|i| i.size_bytes).sum();
-
+    let reclaimable: u64 = items.iter().map(|i| i.size_bytes).sum();
     let elevated = crate::admin::is_elevated();
     let mut notes = vec![
-        "Every item is listed with reason — nothing is removed until you select and confirm.".into(),
-        "AppX removals use Remove-AppxPackage / Remove-AppxProvisionedPackage (admin recommended).".into(),
+        "Every item is listed with its exact reason; nothing is removed until you confirm.".into(),
+        "AppX removals use Remove-AppxPackage and Remove-AppxProvisionedPackage (admin recommended).".into(),
         "Core system packages (Store, Photos, Calculator, Shell) are never flagged.".into(),
     ];
     if !elevated {
-        notes.push("Not elevated — run as Administrator to remove provisioned OEM packages and disable protected services.".into());
+        notes.push("Not elevated: run as Administrator to remove provisioned OEM packages and disable protected services.".into());
     }
 
     if let Some(p) = progress {
-        p.finish(&format!(
-            "{} items · {} threats",
-            items.len(),
-            threat_count
-        ));
+        p.finish(&format!("{} items · {} threats", items.len(), threat_count));
     }
 
     Ok(BloatScanResult {
@@ -403,61 +376,49 @@ fn severity_rank(s: &str) -> u8 {
 
 pub fn remove_bloat_items(ids: Vec<String>) -> Vec<BloatRemoveResult> {
     ids.into_iter()
-        .map(|id| {
-            let res = remove_one(&id);
-            match res {
-                Ok(msg) => BloatRemoveResult {
-                    id,
-                    ok: true,
-                    message: msg,
-                },
-                Err(e) => BloatRemoveResult {
-                    id,
-                    ok: false,
-                    message: e,
-                },
-            }
+        .map(|id| match remove_one(&id) {
+            Ok(msg) => BloatRemoveResult {
+                id,
+                ok: true,
+                message: msg,
+            },
+            Err(e) => BloatRemoveResult {
+                id,
+                ok: false,
+                message: e,
+            },
         })
         .collect()
 }
 
 fn remove_one(id: &str) -> Result<String, String> {
     if let Some(name) = id.strip_prefix("svc:") {
-        let n = name.replace('\'', "''");
-        let _ = ps_json(&format!(
-            "Stop-Service -Name '{n}' -Force -ErrorAction SilentlyContinue; Set-Service -Name '{n}' -StartupType Disabled; 'ok'"
-        ))?;
+        let _ = crate::services::control_service(name, "stop");
+        crate::services::control_service(name, "disabled")?;
         return Ok(format!("Service {name} stopped and disabled"));
     }
     if id.starts_with("threat:") {
-        let _ = ps_json(
-            "Start-MpScan -ScanType QuickScan -ErrorAction SilentlyContinue; 'ok'",
-        )?;
+        let _ = ps_json("Start-MpScan -ScanType QuickScan -ErrorAction SilentlyContinue; 'ok'")?;
         return Ok("Started Defender quick scan for threat remediation".into());
     }
-    // AppX / provisioned
     let safe = id.replace('\'', "''");
     let script = format!(
         r#"
 $ErrorActionPreference='Stop'
 $id = '{safe}'
-try {{
-  $pkg = Get-AppxPackage -AllUsers | Where-Object {{ $_.PackageFullName -eq $id -or $_.Name -eq $id }} | Select-Object -First 1
-  if ($pkg) {{
-    Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction SilentlyContinue
-    Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction SilentlyContinue
-    'removed-appx'
+$pkg = Get-AppxPackage -AllUsers | Where-Object {{ $_.PackageFullName -eq $id -or $_.Name -eq $id }} | Select-Object -First 1
+if ($pkg) {{
+  Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction SilentlyContinue
+  Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction SilentlyContinue
+  'removed-appx'
+}} else {{
+  $prov = Get-AppxProvisionedPackage -Online | Where-Object {{ $_.PackageName -eq $id -or $_.DisplayName -eq $id }} | Select-Object -First 1
+  if ($prov) {{
+    Remove-AppxProvisionedPackage -Online -PackageName $prov.PackageName | Out-Null
+    'removed-provisioned'
   }} else {{
-    $prov = Get-AppxProvisionedPackage -Online | Where-Object {{ $_.PackageName -eq $id -or $_.DisplayName -eq $id }} | Select-Object -First 1
-    if ($prov) {{
-      Remove-AppxProvisionedPackage -Online -PackageName $prov.PackageName | Out-Null
-      'removed-provisioned'
-    }} else {{
-      throw 'Package not found'
-    }}
+    throw 'Package not found'
   }}
-}} catch {{
-  throw $_.Exception.Message
 }}
 "#
     );

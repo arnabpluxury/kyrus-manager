@@ -8,29 +8,30 @@ import {
   type ReactNode,
 } from "react";
 
-export type ThemeMode = "light" | "dark";
+export type ThemeMode = "dark" | "light";
 
 export type Prefs = {
   theme: ThemeMode;
   compactNav: boolean;
-  richGradients: boolean;
+  sidebarCollapsed: boolean;
   reduceMotion: boolean;
 };
 
 const DEFAULTS: Prefs = {
-  theme: "light",
+  theme: "dark",
   compactNav: false,
-  richGradients: true,
+  sidebarCollapsed: false,
   reduceMotion: false,
 };
 
-const KEY = "kyrus.prefs.v1";
+const KEY = "kyrus.prefs.v2";
 
 type PrefsApi = Prefs & {
   setTheme: (t: ThemeMode) => void;
   toggleTheme: () => void;
   setCompactNav: (v: boolean) => void;
-  setRichGradients: (v: boolean) => void;
+  setSidebarCollapsed: (v: boolean) => void;
+  toggleSidebar: () => void;
   setReduceMotion: (v: boolean) => void;
   open: boolean;
   setOpen: (v: boolean) => void;
@@ -52,7 +53,6 @@ function applyDom(p: Prefs) {
   const root = document.documentElement;
   root.setAttribute("data-theme", p.theme);
   root.classList.toggle("compact-nav", p.compactNav);
-  root.classList.toggle("rich-gradients", p.richGradients);
   root.classList.toggle("reduce-motion", p.reduceMotion);
   root.style.colorScheme = p.theme;
 }
@@ -63,7 +63,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     applyDom(prefs);
-    localStorage.setItem(KEY, JSON.stringify(prefs));
+    try {
+      localStorage.setItem(KEY, JSON.stringify(prefs));
+    } catch {
+      /* ignore */
+    }
   }, [prefs]);
 
   const setTheme = useCallback((theme: ThemeMode) => {
@@ -71,7 +75,11 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setPrefs((p) => ({ ...p, theme: p.theme === "light" ? "dark" : "light" }));
+    setPrefs((p) => ({ ...p, theme: p.theme === "dark" ? "light" : "dark" }));
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setPrefs((p) => ({ ...p, sidebarCollapsed: !p.sidebarCollapsed }));
   }, []);
 
   const value = useMemo<PrefsApi>(
@@ -80,12 +88,13 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       setTheme,
       toggleTheme,
       setCompactNav: (compactNav) => setPrefs((p) => ({ ...p, compactNav })),
-      setRichGradients: (richGradients) => setPrefs((p) => ({ ...p, richGradients })),
+      setSidebarCollapsed: (sidebarCollapsed) => setPrefs((p) => ({ ...p, sidebarCollapsed })),
+      toggleSidebar,
       setReduceMotion: (reduceMotion) => setPrefs((p) => ({ ...p, reduceMotion })),
       open,
       setOpen,
     }),
-    [prefs, setTheme, toggleTheme, open],
+    [prefs, setTheme, toggleTheme, toggleSidebar, open],
   );
 
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;

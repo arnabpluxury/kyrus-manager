@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, setCached } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { DriveInfo, LargeFile } from "../types";
@@ -12,16 +13,18 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function DiskAnalyzerView({ notify }: Props) {
-  const [drives, setDrives] = useState<DriveInfo[]>([]);
+  const [drives, setDrives] = useState<DriveInfo[]>(() => getCached("drives") ?? []);
   const [root, setRoot] = useState("C:\\");
   const [minMb, setMinMb] = useState("100");
   const [limit, setLimit] = useState("200");
-  const [files, setFiles] = useState<LargeFile[]>([]);
+  const [files, setFiles] = useState<LargeFile[]>(() => getCached("largestFiles") ?? []);
   const [loading, setLoading] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
   const busy = useBusy();
 
   useEffect(() => {
     api.drives().then((d) => {
+      setCached("drives", d);
       setDrives(d);
       if (d[0]) setRoot(d[0].mountPoint);
     });
@@ -31,14 +34,18 @@ export default function DiskAnalyzerView({ notify }: Props) {
     if (loading) return;
     setLoading(true);
     busy.begin("largest", "Disk analyzer");
+    const t0 = performance.now();
     try {
       const rows = await api.largestFiles(
         root,
         Math.max(20, Number(limit) || 200),
         Math.max(1, Number(minMb) || 100) * 1024 * 1024,
       );
+      const ms = Math.max(0.1, performance.now() - t0);
+      setCached("largestFiles", rows, ms);
       setFiles(rows);
-      notify(`Found ${rows.length} large files under ${root}`);
+      setElapsedMs(ms);
+      notify(`Found ${rows.length} large files under ${root} in ${ms.toFixed(0)} ms`);
     } catch (e) {
       notify(String(e));
     } finally {
@@ -51,8 +58,9 @@ export default function DiskAnalyzerView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Disk Analyzer"
-        subtitle="Find the largest individual files across a drive — ISOs, installers, game packages, VHDs, videos."
+        subtitle="Parallel Win32 file walker finding the heaviest individual ISOs, game packages, VHDs, and media files."
       >
+        {elapsedMs != null && <Chip tone="safe">{elapsedMs.toFixed(0)} ms</Chip>}
         <Field label="Root">
           <select value={root} onChange={(e) => setRoot(e.target.value)}>
             {drives.map((d) => (
@@ -69,11 +77,11 @@ export default function DiskAnalyzerView({ notify }: Props) {
           <input className="narrow" value={limit} onChange={(e) => setLimit(e.target.value)} />
         </Field>
         <Button variant="primary" disabled={loading} onClick={scan}>
-          {loading ? "Walking tree…" : "Find largest files"}
+          {loading ? "Scanning..." : "Find largest files"}
         </Button>
       </ViewHead>
 
-      <Panel title="Largest files">
+      <Panel title="Largest files" extra={<Chip>{files.length} found</Chip>}>
         <div className="table-wrap" style={{ maxHeight: "calc(100vh - 260px)" }}>
           <table className="data">
             <thead>
@@ -88,7 +96,7 @@ export default function DiskAnalyzerView({ notify }: Props) {
             <tbody>
               {files.map((f) => (
                 <tr key={f.path}>
-                  <td>{f.name}</td>
+                  <td style={{ fontWeight: 500 }}>{f.name}</td>
                   <td>
                     <Chip>{f.category}</Chip>
                   </td>

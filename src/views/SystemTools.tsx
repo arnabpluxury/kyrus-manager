@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import type { EnvVar, EventEntry, PowerPlan } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -10,37 +11,47 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function SystemToolsView({ notify }: Props) {
-  const [env, setEnv] = useState<EnvVar[]>([]);
-  const [plans, setPlans] = useState<PowerPlan[]>([]);
-  const [events, setEvents] = useState<EventEntry[]>([]);
+  const [env, setEnv] = useState<EnvVar[]>(() => getCached("env-vars") ?? []);
+  const [plans, setPlans] = useState<PowerPlan[]>(() => getCached("power-plans") ?? []);
+  const [events, setEvents] = useState<EventEntry[]>(() => getCached("recent-errors") ?? []);
   const [q, setQ] = useState("");
+  const deferredQ = useDeferredValue(q);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const t0 = performance.now();
     try {
-      setEnv(await api.envVars());
-      setPlans(await api.powerPlans());
-      setEvents(await api.recentErrors(100));
+      const [eRes, pRes, evRes] = await Promise.all([
+        timedFetch("env-vars", () => api.envVars()),
+        timedFetch("power-plans", () => api.powerPlans()),
+        timedFetch("recent-errors", () => api.recentErrors(100)),
+      ]);
+      setEnv(eRes.data);
+      setPlans(pRes.data);
+      setEvents(evRes.data);
+      setLatencyMs(Math.max(0.1, performance.now() - t0));
     } catch (e) {
       notify(String(e));
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     if (!needle) return env;
     return env.filter((e) => `${e.name} ${e.value}`.toLowerCase().includes(needle));
-  }, [env, q]);
+  }, [env, deferredQ]);
 
   return (
     <div className="view">
       <ViewHead
         title="System Tools"
-        subtitle="Environment variables, power plans, and recent System log errors/warnings — native Windows controls."
+        subtitle="Environment variables, registry power plans, and recent System event warnings."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Button onClick={load}>Refresh</Button>
         <Button onClick={() => api.runControl("event-viewer").then(notify).catch((e) => notify(String(e)))}>
           Event Viewer
@@ -54,12 +65,16 @@ export default function SystemToolsView({ notify }: Props) {
         <Panel title="Power plans">
           <div className="tile-grid" style={{ gridTemplateColumns: "1fr" }}>
             {plans.map((p) => (
-              <div key={p.guid} className="stat-card raised" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <div>
-                  <div className="value" style={{ fontSize: 16, lineHeight: "22px" }}>
-                    {p.name}
+              <div
+                key={p.guid}
+                className="stat-card raised"
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 14.5, fontWeight: 600 }}>{p.name}</div>
+                  <div className="sub mono" style={{ fontSize: 11.5 }}>
+                    {p.guid}
                   </div>
-                  <div className="sub mono">{p.guid}</div>
                 </div>
                 {p.active ? (
                   <Chip tone="safe">Active</Chip>
@@ -86,10 +101,7 @@ export default function SystemToolsView({ notify }: Props) {
           </div>
         </Panel>
 
-        <Panel
-          title="Recent System errors"
-          extra={<Chip tone="warn">{events.length}</Chip>}
-        >
+        <Panel title="Recent System warnings" extra={<Chip tone="warn">{events.length}</Chip>}>
           <div className="table-wrap" style={{ maxHeight: 320 }}>
             <table className="data">
               <thead>
@@ -97,7 +109,7 @@ export default function SystemToolsView({ notify }: Props) {
                   <th>Time</th>
                   <th>Level</th>
                   <th>Source</th>
-                  <th>Id</th>
+                  <th>ID</th>
                   <th>Message</th>
                 </tr>
               </thead>
@@ -115,7 +127,7 @@ export default function SystemToolsView({ notify }: Props) {
                 ))}
               </tbody>
             </table>
-            {!events.length && <div className="empty">No recent errors (or access denied).</div>}
+            {!events.length && <div className="empty">No recent errors or warnings found.</div>}
           </div>
         </Panel>
       </div>
@@ -124,7 +136,7 @@ export default function SystemToolsView({ notify }: Props) {
         title="Environment variables"
         extra={
           <Field label="Search">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="PATH, TEMP…" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="PATH, TEMP..." />
           </Field>
         }
       >
@@ -139,7 +151,9 @@ export default function SystemToolsView({ notify }: Props) {
             <tbody>
               {filtered.map((e) => (
                 <tr key={e.name}>
-                  <td className="mono">{e.name}</td>
+                  <td className="mono" style={{ fontWeight: 500 }}>
+                    {e.name}
+                  </td>
                   <td className="mono path">{e.value}</td>
                 </tr>
               ))}

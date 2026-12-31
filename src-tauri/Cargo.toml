@@ -1,6 +1,6 @@
 [package]
 name = "kyrus-manager"
-version = "0.2.0"
+version = "0.3.0"
 description = "Kyrus Manager — Windows storage, process, and system control center"
 authors = ["Kyrus"]
 edition = "2021"
@@ -22,6 +22,7 @@ walkdir = "2"
 winreg = "0.55"
 rayon = "1"
 base64 = "0.22"
+png = "0.17"
 window-vibrancy = "0.6"
 once_cell = "1"
 parking_lot = "0.12"
@@ -35,9 +36,13 @@ windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_NetworkManagement_IpHelper",
+  "Win32_Networking_WinHttp",
   "Win32_Security",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
   "Win32_System_LibraryLoader",
   "Win32_System_ProcessStatus",
   "Win32_System_Registry",

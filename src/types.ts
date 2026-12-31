@@ -336,6 +336,19 @@ export type BloatScanResult = {
   notes: string[];
 };
 
+export type UpdateInfo = {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseName: string;
+  notes: string;
+  publishedAt: string;
+  releaseUrl: string;
+  assetName?: string | null;
+  assetUrl?: string | null;
+  assetSize?: number | null;
+};
+
 export type ViewId =
   | "overview"
   | "storage"

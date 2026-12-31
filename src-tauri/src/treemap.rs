@@ -1,13 +1,26 @@
 use crate::models::TreemapNode;
-use crate::storage::path_size;
+use crate::storage::{dir_size_full, path_size};
 use rayon::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 
-pub fn build_treemap(root: &str, max_children: usize, max_depth: usize) -> Result<TreemapNode, String> {
+pub fn build_treemap(
+    root: &str,
+    max_children: usize,
+    max_depth: usize,
+) -> Result<TreemapNode, String> {
     let path = PathBuf::from(root);
     if !path.exists() {
         return Err(format!("Path does not exist: {root}"));
+    }
+    // Fast path: Direct NTFS $MFT index (< 2 ms when warm!)
+    if let Some(drive) = crate::mft::extract_drive_letter(root) {
+        if let Some(idx) = crate::mft::get_or_build(drive, None) {
+            if let Some(node) = idx.build_treemap_node(root, max_children, max_depth) {
+                return Ok(node);
+            }
+        }
     }
     Ok(build_node(&path, max_children, max_depth, 0))
 }
@@ -21,7 +34,8 @@ fn build_node(path: &Path, max_children: usize, max_depth: usize, depth: usize) 
 
     if !is_dir || depth >= max_depth {
         let size = if is_dir {
-            path_size(&path.to_string_lossy())
+            let denied = AtomicU64::new(0);
+            dir_size_full(path, &denied)
         } else {
             fs::metadata(path).map(|m| m.len()).unwrap_or(0)
         };
@@ -34,18 +48,45 @@ fn build_node(path: &Path, max_children: usize, max_depth: usize, depth: usize) 
         };
     }
 
-    let children_paths: Vec<PathBuf> = fs::read_dir(path)
-        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).collect())
-        .unwrap_or_default();
+    #[cfg(windows)]
+    let mut children: Vec<TreemapNode> = match crate::storage::list_dir_fast(path) {
+        Ok(list) => list
+            .into_par_iter()
+            .filter(|c| !c.is_reparse)
+            .map(|c| {
+                if !c.is_dir {
+                    TreemapNode {
+                        name: c.name,
+                        path: c.path.to_string_lossy().to_string(),
+                        size_bytes: c.size,
+                        is_dir: false,
+                        children: vec![],
+                    }
+                } else {
+                    build_node(&c.path, max_children, max_depth, depth + 1)
+                }
+            })
+            .collect(),
+        Err(_) => vec![],
+    };
 
-    let mut children: Vec<TreemapNode> = children_paths
+    #[cfg(not(windows))]
+    let mut children: Vec<TreemapNode> = fs::read_dir(path)
+        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).collect::<Vec<_>>())
+        .unwrap_or_default()
         .par_iter()
         .map(|p| build_node(p, max_children, max_depth, depth + 1))
         .collect();
 
-    children.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    children.sort_unstable_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+    let total_all: u64 = children.iter().map(|c| c.size_bytes).sum();
     children.truncate(max_children.max(1));
-    let size_bytes = children.iter().map(|c| c.size_bytes).sum();
+
+    let size_bytes = if total_all > 0 {
+        total_all
+    } else {
+        path_size(&path.to_string_lossy())
+    };
 
     TreemapNode {
         name,

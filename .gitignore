@@ -11,6 +11,9 @@ src-tauri/target/
 .idea/
 *.local
 .cursor/
+.gemini/
+.clivneskills/
+GEMINI.md
 docs/app-shots/*.png
 !docs/figma-refs/
 !docs/readme/

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import type { FirewallProfile, FirewallRule } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -12,33 +13,43 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function FirewallView({ notify }: Props) {
-  const [profiles, setProfiles] = useState<FirewallProfile[]>([]);
-  const [rules, setRules] = useState<FirewallRule[]>([]);
+  const [profiles, setProfiles] = useState<FirewallProfile[]>(() => getCached("fw-profiles") ?? []);
+  const [rules, setRules] = useState<FirewallRule[]>(() => getCached("fw-rules") ?? []);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const t0 = performance.now();
     try {
-      setProfiles(await api.firewallProfiles());
-      setRules(await api.firewallRules(250));
+      const [pRes, rRes] = await Promise.all([
+        timedFetch("fw-profiles", () => api.firewallProfiles()),
+        timedFetch("fw-rules", () => api.firewallRules(400)),
+      ]);
+      setProfiles(pRes.data);
+      setRules(rRes.data);
+      setLatencyMs(Math.max(0.1, performance.now() - t0));
     } catch (e) {
       notify(String(e));
     }
-  };
+  }, [notify]);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
 
-  const filtered = rules.filter((r) =>
-    !query.trim() ? true : `${r.name} ${r.direction} ${r.action}`.toLowerCase().includes(query.toLowerCase()),
-  );
+  const filtered = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    if (!q) return rules;
+    return rules.filter((r) => `${r.name} ${r.direction} ${r.action} ${r.profiles}`.toLowerCase().includes(q));
+  }, [rules, deferredQuery]);
 
   const setState = async (profile: FirewallProfile, enable: boolean) => {
     if (!enable) {
       const ok = await ask({
         title: "Turn firewall off",
-        message: `Disable the ${profile.name} profile?`,
+        message: `Disable the ${profile.name} firewall profile?`,
         confirmLabel: "Turn off",
       });
       if (!ok) return;
@@ -54,47 +65,62 @@ export default function FirewallView({ notify }: Props) {
 
   return (
     <div className="view">
-      <ViewHead title="Firewall" subtitle="Domain / Private / Public profiles and rule inventory via netsh advfirewall.">
+      <ViewHead
+        title="Firewall"
+        subtitle="Direct registry inspection of Domain, Private, and Public profiles plus active firewall rules."
+      >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Button onClick={load}>Refresh</Button>
         <Button onClick={() => api.runControl("wf-advanced").then(notify).catch((e) => notify(String(e)))}>
           Advanced Firewall
         </Button>
       </ViewHead>
 
-      <div className="grid-cards">
-        {profiles.map((p) => (
-          <div key={p.name} className="stat-card panel">
-            <div className="stat-top">
-              <div className="label">{p.name}</div>
-              <span className="icon-well">
-                <Icon name="shield" size={18} />
-              </span>
+      <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+        {profiles.map((p) => {
+          const active = /on|true|1|enable/i.test(p.state);
+          return (
+            <div key={p.name} className="stat-card">
+              <div className="stat-top">
+                <div className="label">{p.name}</div>
+                <span className="icon-well">
+                  <Icon name="shield" size={16} />
+                </span>
+              </div>
+              <div className="value-row">
+                <div className="value" style={{ fontSize: 22 }}>
+                  {p.state}
+                </div>
+                <Chip tone={active ? "safe" : "danger"}>{active ? "Protected" : "Off"}</Chip>
+              </div>
+              <div className="sub">
+                In: {p.inbound} · Out: {p.outbound}
+              </div>
+              <div className="toolbar" style={{ marginTop: 14 }}>
+                <Button className="compact" variant="primary" onClick={() => setState(p, true)}>
+                  Turn on
+                </Button>
+                <Button className="compact" variant="danger" onClick={() => setState(p, false)}>
+                  Turn off
+                </Button>
+              </div>
             </div>
-            <div className="value" style={{ fontSize: 20 }}>
-              {p.state}
-            </div>
-            <div className="sub">
-              In {p.inbound} · Out {p.outbound}
-            </div>
-            <div className="toolbar" style={{ marginTop: 10 }}>
-              <Button className="compact" variant="primary" onClick={() => setState(p, true)}>
-                On
-              </Button>
-              <Button className="compact" variant="danger" onClick={() => setState(p, false)}>
-                Off
-              </Button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      <Panel title="Rules">
-        <div className="toolbar spaced">
-          <Field label="Search rules">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} />
-          </Field>
-        </div>
-        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 460px)" }}>
+      <Panel
+        title="Firewall rules"
+        extra={
+          <div className="toolbar">
+            <Chip>{filtered.length} rules</Chip>
+            <Field label="Search">
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, direction, action" />
+            </Field>
+          </div>
+        }
+      >
+        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 440px)" }}>
           <table className="data">
             <thead>
               <tr>
@@ -108,7 +134,9 @@ export default function FirewallView({ notify }: Props) {
             <tbody>
               {filtered.map((r, i) => (
                 <tr key={`${r.name}-${i}`}>
-                  <td className="path">{r.name}</td>
+                  <td className="path" style={{ fontWeight: 500 }}>
+                    {r.name}
+                  </td>
                   <td>{r.enabled}</td>
                   <td>{r.direction}</td>
                   <td>{r.profiles}</td>
@@ -119,6 +147,7 @@ export default function FirewallView({ notify }: Props) {
               ))}
             </tbody>
           </table>
+          {!filtered.length && <div className="empty">No firewall rules matched.</div>}
         </div>
       </Panel>
       {modal}

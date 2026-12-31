@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import type { DeviceEntry } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -11,24 +12,29 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function DevicesView({ notify }: Props) {
-  const [list, setList] = useState<DeviceEntry[]>([]);
+  const [list, setList] = useState<DeviceEntry[]>(() => getCached("devices:All") ?? []);
   const [q, setQ] = useState("");
+  const deferredQ = useDeferredValue(q);
   const [cls, setCls] = useState("All");
   const [problemsOnly, setProblemsOnly] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const { ask, modal } = useConfirm();
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
-      setList(await api.devices(cls === "All" ? undefined : cls));
+      const { data, elapsedMs } = await timedFetch(`devices:${cls}`, () =>
+        api.devices(cls === "All" ? undefined : cls),
+      );
+      setList(data);
+      setLatencyMs(elapsedMs);
     } catch (e) {
       notify(String(e));
     }
-  };
+  }, [cls, notify]);
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cls]);
+  }, [load]);
 
   const classes = useMemo(() => {
     const set = new Set<string>(["All"]);
@@ -37,18 +43,18 @@ export default function DevicesView({ notify }: Props) {
   }, [list]);
 
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     return list.filter((d) => {
       if (problemsOnly && d.status.toLowerCase() === "ok" && !d.problem) return false;
       if (!needle) return true;
       return `${d.name} ${d.class} ${d.manufacturer} ${d.instanceId}`.toLowerCase().includes(needle);
     });
-  }, [list, q, problemsOnly]);
+  }, [list, deferredQ, problemsOnly]);
 
   const toggle = async (d: DeviceEntry, enable: boolean) => {
     const ok = await ask({
       title: enable ? "Enable device" : "Disable device",
-      message: `${enable ? "Enable" : "Disable"} “${d.name}”? Incorrect changes can break hardware until re-enabled.`,
+      message: `${enable ? "Enable" : "Disable"} "${d.name}"? Hardware changes take effect immediately.`,
       confirmLabel: enable ? "Enable" : "Disable",
     });
     if (!ok) return;
@@ -64,8 +70,9 @@ export default function DevicesView({ notify }: Props) {
     <div className="view">
       <ViewHead
         title="Device Manager"
-        subtitle="devmgmt.msc replacement — every PnP device listed with status, class, and enable/disable (admin)."
+        subtitle="Parallel registry PnP hardware inventory with class filtering and direct enable or disable controls."
       >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(1)} ms</Chip>}
         <Field label="Search">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, class, ID" />
         </Field>
@@ -88,8 +95,8 @@ export default function DevicesView({ notify }: Props) {
         </Button>
       </ViewHead>
 
-      <Panel extra={<Chip>{filtered.length} shown · {list.length} loaded</Chip>}>
-        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 230px)" }}>
+      <Panel title="PnP devices" extra={<Chip>{filtered.length} shown · {list.length} total</Chip>}>
+        <div className="table-wrap" style={{ maxHeight: "calc(100vh - 250px)" }}>
           <table className="data">
             <thead>
               <tr>
@@ -105,16 +112,18 @@ export default function DevicesView({ notify }: Props) {
             <tbody>
               {filtered.slice(0, 600).map((d) => (
                 <tr key={d.instanceId}>
-                  <td title={d.instanceId}>{d.name}</td>
-                  <td>{d.class || "—"}</td>
+                  <td title={d.instanceId} style={{ fontWeight: 500 }}>
+                    {d.name}
+                  </td>
+                  <td>{d.class || "-"}</td>
                   <td>
                     <Chip tone={d.status.toLowerCase() === "ok" ? "safe" : "danger"}>{d.status}</Chip>
                   </td>
-                  <td>{d.manufacturer || "—"}</td>
+                  <td>{d.manufacturer || "-"}</td>
                   <td>{d.present ? "Yes" : "No"}</td>
-                  <td className="mono">{d.problem || "—"}</td>
+                  <td className="mono">{d.problem || "-"}</td>
                   <td>
-                    <div style={{ display: "flex", gap: 6 }}>
+                    <div className="toolbar" style={{ gap: 5 }}>
                       <Button className="compact" onClick={() => toggle(d, true)}>
                         Enable
                       </Button>
@@ -125,15 +134,9 @@ export default function DevicesView({ notify }: Props) {
                   </td>
                 </tr>
               ))}
-              {!filtered.length && (
-                <tr>
-                  <td colSpan={7} className="empty">
-                    No devices match.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
+          {!filtered.length && <div className="empty">No devices match this filter.</div>}
         </div>
       </Panel>
       {modal}

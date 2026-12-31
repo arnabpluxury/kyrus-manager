@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { SpacePrediction, TempCandidate } from "../types";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
-import { Field } from "../components/Field";
 import { Panel } from "../components/Panel";
 import { StatCard } from "../components/StatCard";
 import { ViewHead } from "../components/ViewHead";
@@ -14,32 +14,36 @@ import { ViewHead } from "../components/ViewHead";
 type Props = { notify: (m: string) => void };
 
 export default function CleanupView({ notify }: Props) {
-  const [items, setItems] = useState<TempCandidate[]>([]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [items, setItems] = useState<TempCandidate[]>(() => getCached("cleanup") ?? []);
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set((getCached<TempCandidate[]>("cleanup") ?? []).filter((i) => i.safeToDelete).map((i) => i.path)),
+  );
   const [loading, setLoading] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [safeOnly, setSafeOnly] = useState(true);
   const [prediction, setPrediction] = useState<SpacePrediction | null>(null);
   const { ask, modal } = useConfirm();
   const busy = useBusy();
 
-  const load = async () => {
-    if (loading) return;
+  const load = useCallback(async () => {
     setLoading(true);
     busy.begin("cleanup", "Temp & junk scan");
     try {
-      const list = await api.discoverTemp();
-      setItems(list);
-      setSelected(new Set(list.filter((i) => i.safeToDelete).map((i) => i.path)));
+      const { data, elapsedMs } = await timedFetch("cleanup", () => api.discoverTemp());
+      setItems(data);
+      setLatencyMs(elapsedMs);
+      setSelected(new Set(data.filter((i) => i.safeToDelete).map((i) => i.path)));
     } catch (e) {
       notify(String(e));
     } finally {
       busy.end("cleanup");
       setLoading(false);
     }
-  };
+  }, [busy, notify]);
 
   useEffect(() => {
-    void load();
+    if (!items.length) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const visible = items.filter((i) => (safeOnly ? i.safeToDelete : true));
@@ -85,8 +89,12 @@ export default function CleanupView({ notify }: Props) {
 
   return (
     <div className="view">
-      <ViewHead title="Temp & Junk" subtitle="Detect Windows temp, update cache, crash dumps, and other reclaimable clutter.">
-        <Field>
+      <ViewHead
+        title="Temp & Junk"
+        subtitle="Parallel deduplicated scanner for Windows temp, update cache, browser cache, and crash dumps."
+      >
+        {latencyMs != null && <Chip tone="safe">{latencyMs.toFixed(0)} ms</Chip>}
+        <label className="field-check">
           <input
             className="check"
             type="checkbox"
@@ -94,9 +102,9 @@ export default function CleanupView({ notify }: Props) {
             onChange={(e) => setSafeOnly(e.target.checked)}
           />
           Safe targets only
-        </Field>
+        </label>
         <Button onClick={load} disabled={loading}>
-          {loading ? "Scanning…" : "Rescan"}
+          {loading ? "Scanning..." : "Rescan"}
         </Button>
         <Button onClick={predict} disabled={!selected.size}>
           Predict
@@ -110,17 +118,17 @@ export default function CleanupView({ notify }: Props) {
         <StatCard label="Candidates" value={visible.length} />
         <StatCard label="Selected" value={selected.size} />
         <StatCard label="Selected size" value={formatBytes(selectedBytes)} />
-        <StatCard label="After cleanup" value={prediction ? formatBytes(prediction.freeAfterBytes) : "—"} />
+        <StatCard label="After cleanup" value={prediction ? formatBytes(prediction.freeAfterBytes) : "-"} />
       </div>
 
       {prediction && (
-        <div className="reclaim-strip" style={{ marginBottom: 12 }}>
+        <div className="reclaim-strip" style={{ marginBottom: 16 }}>
           <span>Reclaim on {prediction.drive}</span>
           <strong>{formatBytes(prediction.reclaimableBytes)}</strong>
         </div>
       )}
 
-      <Panel>
+      <Panel title="Reclaimable locations" extra={<Chip>{visible.length} shown</Chip>}>
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -145,13 +153,13 @@ export default function CleanupView({ notify }: Props) {
                     />
                   </td>
                   <td>
-                    <div>{i.name}</div>
-                    <div className="mono path" style={{ color: "var(--ink-mute)", fontSize: 11 }}>
+                    <div style={{ fontWeight: 500 }}>{i.name}</div>
+                    <div className="mono path" style={{ color: "var(--ca-ink-muted)", fontSize: 11.5 }}>
                       {i.path}
                     </div>
                   </td>
                   <td>{i.category}</td>
-                  <td>{i.ageDays}d</td>
+                  <td className="mono">{i.ageDays}d</td>
                   <td className="mono">{formatBytes(i.sizeBytes)}</td>
                   <td>
                     <Chip tone={i.safeToDelete ? "safe" : "caution"}>{i.safeToDelete ? "Safe" : "Review"}</Chip>

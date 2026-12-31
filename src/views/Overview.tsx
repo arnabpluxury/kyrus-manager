@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { getCached, timedFetch } from "../lib/cache";
 import { formatBytes, formatPercent, formatRate, formatUptime } from "../lib/format";
 import { useTelemetry, windowSamples } from "../lib/telemetry";
-import type { DriveInfo, FirewallProfile, GpuInfo, NvidiaGpu, ViewId } from "../types";
+import type { DriveInfo, FirewallProfile, GpuInfo, NvidiaGpu, PowerPlan, ViewId } from "../types";
 import { AreaChart } from "../components/AreaChart";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -18,39 +19,59 @@ type Props = {
 };
 
 export default function OverviewView({ onNavigate, notify }: Props) {
-  const { perf, history, paused } = useTelemetry();
-  const [drives, setDrives] = useState<DriveInfo[]>([]);
-  const [gpus, setGpus] = useState<GpuInfo[]>([]);
-  const [nvidia, setNvidia] = useState<NvidiaGpu[]>([]);
-  const [firewall, setFirewall] = useState<FirewallProfile[]>([]);
+  const { perf, topProcesses, history, paused } = useTelemetry();
+  const [drives, setDrives] = useState<DriveInfo[]>(() => getCached("drives") ?? []);
+  const [gpus, setGpus] = useState<GpuInfo[]>(() => getCached("gpus") ?? []);
+  const [nvidia, setNvidia] = useState<NvidiaGpu[]>(() => getCached("nvidia") ?? []);
+  const [firewall, setFirewall] = useState<FirewallProfile[]>(() => getCached("fw-profiles") ?? []);
+  const [plans, setPlans] = useState<PowerPlan[]>(() => getCached("power-plans") ?? []);
+  const [fetchMs, setFetchMs] = useState<number | null>(null);
 
-  const loadExtras = () => {
-    api.drives().then(setDrives).catch((e) => notify(String(e)));
-    api.gpus().then(setGpus).catch(() => undefined);
-    api
-      .nvidia()
-      .then((n) => setNvidia(n.gpus ?? []))
-      .catch(() => undefined);
-    api.firewallProfiles().then(setFirewall).catch(() => undefined);
-  };
+  const loadExtras = useCallback(() => {
+    const t0 = performance.now();
+    Promise.all([
+      timedFetch("drives", () => api.drives())
+        .then((r) => setDrives(r.data))
+        .catch((e) => notify(String(e))),
+      timedFetch("gpus", () => api.gpus())
+        .then((r) => setGpus(r.data))
+        .catch(() => undefined),
+      timedFetch("fw-profiles", () => api.firewallProfiles())
+        .then((r) => setFirewall(r.data))
+        .catch(() => undefined),
+      timedFetch("power-plans", () => api.powerPlans())
+        .then((r) => setPlans(r.data))
+        .catch(() => undefined),
+      api
+        .nvidia()
+        .then((n) => {
+          const list = n.gpus ?? [];
+          setNvidia(list);
+        })
+        .catch(() => undefined),
+    ]).finally(() => {
+      setFetchMs(Math.max(0.1, performance.now() - t0));
+    });
+  }, [notify]);
 
   useEffect(() => {
     loadExtras();
-  }, [notify]);
+  }, [loadExtras]);
 
   const samples = windowSamples(history, 60, paused);
   const memPct = perf && perf.memoryTotal > 0 ? (perf.memoryUsed / perf.memoryTotal) * 100 : 0;
   const systemDrive = drives.find((d) => d.mountPoint.toUpperCase().startsWith("C")) ?? drives[0];
   const gpuName = nvidia[0]?.name || gpus[0]?.name || "No GPU reported";
   const gpuTemp = nvidia[0]?.temperature;
+  const activePlan = plans.find((p) => p.active)?.name ?? "Balanced";
   const isOn = (state: string) => /on|true|1|enable/i.test(state);
   const fwOk = firewall.length > 0 && firewall.every((p) => isOn(p.state));
   const fwLabel =
     firewall.length === 0
-      ? "Profiles unavailable"
+      ? "Checking profiles"
       : fwOk
-        ? "All profiles protected"
-        : `${firewall.filter((p) => isOn(p.state)).length}/${firewall.length} profiles on`;
+        ? "All 3 profiles active"
+        : `${firewall.filter((p) => isOn(p.state)).length}/${firewall.length} profiles active`;
 
   const driveTone = (pct: number, index: number): "cpu" | "memory" | "disk" => {
     if (pct >= 85) return "disk";
@@ -62,155 +83,236 @@ export default function OverviewView({ onNavigate, notify }: Props) {
   return (
     <div className="view">
       <ViewHead
-        title="Control Center"
+        title="Overview"
         subtitle={
           perf
             ? `${perf.hostname} · ${perf.osName} · ${perf.cpuBrand}`
-            : "Loading system telemetry…"
+            : "Connecting to native Windows telemetry"
         }
       >
+        {fetchMs != null && <Chip>{fetchMs.toFixed(0)} ms sync</Chip>}
         <Button onClick={() => onNavigate("processes")}>
-          <Icon name="processes" size={18} />
-          Open processes
+          <Icon name="processes" size={16} />
+          Processes
         </Button>
         <Button variant="primary" onClick={() => onNavigate("storage")}>
-          <Icon name="storage" size={18} />
+          <Icon name="storage" size={16} />
           Analyze storage
         </Button>
       </ViewHead>
 
-      <div className="grid-cards overview-stats">
+      <div className="grid-cards">
         <StatCard
           label="CPU"
-          value={perf ? formatPercent(perf.cpuUsage) : "—"}
+          value={perf ? formatPercent(perf.cpuUsage) : "-"}
           sub={
             perf
-              ? `${perf.cpuCores} logical processors${perf.frequencyMhz ? ` · ${(perf.frequencyMhz / 1000).toFixed(2)} GHz` : ""}`
-              : ""
+              ? `${perf.cpuCores} threads${perf.frequencyMhz ? ` · ${(perf.frequencyMhz / 1000).toFixed(2)} GHz` : ""}`
+              : "Sampling"
           }
           spark={samples.map((s) => s.cpu)}
           sparkColor="var(--color-cpu)"
-          icon={<Icon name="cpu" size={18} />}
+          icon={<Icon name="cpu" size={16} />}
           well="cpu"
+          onClick={() => onNavigate("performance")}
         />
         <StatCard
           label="Memory"
-          value={perf ? formatPercent(memPct) : "—"}
-          sub={perf ? `${formatBytes(perf.memoryUsed)} / ${formatBytes(perf.memoryTotal)} in use` : ""}
+          value={perf ? formatPercent(memPct) : "-"}
+          sub={perf ? `${formatBytes(perf.memoryUsed)} of ${formatBytes(perf.memoryTotal)}` : "Sampling"}
           spark={samples.map((s) => s.memory)}
           sparkColor="var(--color-memory)"
-          icon={<Icon name="memory" size={18} />}
+          icon={<Icon name="memory" size={16} />}
+          onClick={() => onNavigate("performance")}
         />
         <StatCard
           label="Processes"
-          value={perf?.processCount ?? "—"}
-          sub={perf ? `Uptime ${formatUptime(perf.uptimeSeconds)}` : ""}
+          value={perf?.processCount ?? "-"}
+          sub={perf ? `Uptime ${formatUptime(perf.uptimeSeconds)}` : "Sampling"}
           spark={samples.map((s) => s.cpu)}
           sparkColor="var(--color-disk)"
-          icon={<Icon name="processesMark" size={18} />}
+          icon={<Icon name="processesMark" size={16} />}
+          onClick={() => onNavigate("processes")}
         />
         <StatCard
           label="Network"
-          value={perf ? formatRate(perf.networkRxBytesPerSec + perf.networkTxBytesPerSec) : "—"}
-          sub={perf ? `↓ Receiving · ↑ ${formatRate(perf.networkTxBytesPerSec)}` : ""}
+          value={perf ? formatRate(perf.networkRxBytesPerSec + perf.networkTxBytesPerSec) : "-"}
+          sub={
+            perf
+              ? `Down ${formatRate(perf.networkRxBytesPerSec)} · Up ${formatRate(perf.networkTxBytesPerSec)}`
+              : "Sampling"
+          }
           spark={samples.map((s) => s.netRx)}
           sparkColor="var(--color-network)"
-          icon={<Icon name="networkPulse" size={18} />}
+          icon={<Icon name="networkPulse" size={16} />}
+          onClick={() => onNavigate("network")}
         />
       </div>
 
-      <div className="glance">
-        <Panel
-          title="System activity"
-          subtitle="CPU & memory · Last 60 seconds"
-          extra={
-            <div className="legend-chips">
-              <Chip tone="safe">CPU {perf ? `${perf.cpuUsage.toFixed(0)}%` : "—"}</Chip>
-              <Chip>Memory {perf ? `${memPct.toFixed(0)}%` : "—"}</Chip>
-            </div>
-          }
-        >
-          {samples.length ? (
-            <AreaChart
-              height={132}
-              yMax={100}
-              series={[
-                { label: "CPU", color: "var(--color-cpu)", values: samples.map((s) => s.cpu) },
-                { label: "Memory", color: "var(--color-memory)", values: samples.map((s) => s.memory) },
-              ]}
-              formatTick={(n) => `${n.toFixed(0)}`}
-            />
-          ) : (
-            <div className="empty">Collecting activity samples…</div>
-          )}
-        </Panel>
-        <Panel title="At a glance" subtitle="Your machine is running normally">
-          <div className="glance-list compact">
-            <button type="button" className="glance-item row" onClick={() => onNavigate("gpu")}>
-              <Icon name="gpu" size={18} />
-              <div>
-                <div className="v">Graphics</div>
-                <div className="kicker">
-                  {gpuName}
-                  {gpuTemp != null ? ` · ${gpuTemp}°C` : ""}
-                </div>
+      <div className="ca-workbench">
+        <div className="ca-workbench-main">
+          <Panel
+            title="CPU and memory load over the last 60 seconds"
+            subtitle="Pushed in real time from the background Rust telemetry thread"
+            extra={
+              <div className="legend-chips">
+                <Chip tone="safe">CPU {perf ? `${perf.cpuUsage.toFixed(0)}%` : "-"}</Chip>
+                <Chip>RAM {perf ? `${memPct.toFixed(0)}%` : "-"}</Chip>
               </div>
-            </button>
-            <button type="button" className="glance-item row" onClick={() => onNavigate("firewall")}>
-              <Icon name="firewall" size={18} />
-              <div>
-                <div className="v">Firewall</div>
-                <div className="kicker">{fwLabel}</div>
-              </div>
-            </button>
-            <button type="button" className="glance-item row" onClick={() => onNavigate("storage")}>
-              <Icon name="drive" size={18} />
-              <div>
-                <div className="v">Storage</div>
-                <div className="kicker">
-                  {systemDrive
-                    ? `${formatBytes(systemDrive.freeBytes)} free on ${systemDrive.mountPoint.replace(/\\$/, "")}`
-                    : "No drive reported"}
-                </div>
-              </div>
-            </button>
-          </div>
-        </Panel>
-      </div>
+            }
+          >
+            {samples.length ? (
+              <AreaChart
+                height={152}
+                yMax={100}
+                series={[
+                  { label: "CPU", color: "var(--color-cpu)", values: samples.map((s) => s.cpu) },
+                  { label: "Memory", color: "var(--color-memory)", values: samples.map((s) => s.memory) },
+                ]}
+                formatTick={(n) => `${n.toFixed(0)}%`}
+              />
+            ) : (
+              <div className="empty">Collecting live telemetry samples</div>
+            )}
+          </Panel>
 
-      <Panel
-        title="Connected drives"
-        subtitle="Live capacity · Choose a drive to explore"
-        extra={
-          <Button className="compact" onClick={loadExtras}>
-            Refresh
-          </Button>
-        }
-      >
-        <div className="drive-row">
-          {drives.map((d, i) => (
-            <button
-              key={d.mountPoint}
-              type="button"
-              className="drive-card"
-              onClick={() => onNavigate("storage")}
-            >
-              <div className="drive-title">
-                <Icon name="drive" size={18} />
-                <span>{d.name || d.mountPoint}</span>
-              </div>
-              <div className="sub">
-                {d.driveType} · {d.fileSystem}
-              </div>
-              <Meter value={d.usedPercent} tone={driveTone(d.usedPercent, i)} />
-              <div className="sub">
-                {formatBytes(d.freeBytes)} free of {formatBytes(d.totalBytes)}
-              </div>
-            </button>
-          ))}
-          {drives.length === 0 && <div className="empty">No drives detected yet.</div>}
+          <Panel
+            title="Connected drives"
+            subtitle="Volume capacity from GetDiskFreeSpaceExW · Click any drive to inspect"
+            extra={
+              <Button className="compact" onClick={loadExtras}>
+                Refresh
+              </Button>
+            }
+          >
+            <div className="drive-row">
+              {drives.map((d, i) => (
+                <button
+                  key={d.mountPoint}
+                  type="button"
+                  className="drive-card"
+                  onClick={() => onNavigate("storage")}
+                >
+                  <div className="drive-title">
+                    <Icon name="drive" size={16} />
+                    <span>{d.name || d.mountPoint}</span>
+                  </div>
+                  <div className="sub" style={{ marginTop: 0 }}>
+                    {d.driveType} · {d.fileSystem} · {d.usedPercent.toFixed(0)}% used
+                  </div>
+                  <Meter value={d.usedPercent} tone={driveTone(d.usedPercent, i)} />
+                  <div className="mono" style={{ fontSize: 12, color: "var(--ca-ink-2)" }}>
+                    {formatBytes(d.freeBytes)} free of {formatBytes(d.totalBytes)}
+                  </div>
+                </button>
+              ))}
+              {drives.length === 0 && <div className="empty">No drives detected</div>}
+            </div>
+          </Panel>
         </div>
-      </Panel>
+
+        <aside className="ca-context-rail" aria-label="System summary">
+          <section className="ca-rail-card">
+            <div className="ca-rail-head">
+              <span className="ca-rail-title">System status</span>
+              <button type="button" className="ca-link" onClick={() => onNavigate("adminConsole")}>
+                Admin console
+              </button>
+            </div>
+            <div className="ca-rail-list">
+              <button type="button" className="ca-rail-row" onClick={() => onNavigate("gpu")}>
+                <div className="ca-rail-row-left">
+                  <span className="icon-well">
+                    <Icon name="gpu" size={16} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ca-rail-row-title">Graphics</div>
+                    <div className="ca-rail-row-sub">
+                      {gpuName}
+                      {gpuTemp != null ? ` · ${gpuTemp}°C` : ""}
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" className="ca-rail-row" onClick={() => onNavigate("firewall")}>
+                <div className="ca-rail-row-left">
+                  <span className="icon-well">
+                    <Icon name="firewall" size={16} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ca-rail-row-title">Firewall</div>
+                    <div className="ca-rail-row-sub">{fwLabel}</div>
+                  </div>
+                </div>
+                <Chip tone={fwOk ? "safe" : "warn"}>{fwOk ? "On" : "Check"}</Chip>
+              </button>
+
+              <button type="button" className="ca-rail-row" onClick={() => onNavigate("storage")}>
+                <div className="ca-rail-row-left">
+                  <span className="icon-well">
+                    <Icon name="drive" size={16} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ca-rail-row-title">Primary volume</div>
+                    <div className="ca-rail-row-sub">
+                      {systemDrive
+                        ? `${formatBytes(systemDrive.freeBytes)} free on ${systemDrive.mountPoint.replace(/\\$/, "")}`
+                        : "Checking drives"}
+                    </div>
+                  </div>
+                </div>
+              </button>
+
+              <button type="button" className="ca-rail-row" onClick={() => onNavigate("systemTools")}>
+                <div className="ca-rail-row-left">
+                  <span className="icon-well">
+                    <Icon name="control" size={16} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ca-rail-row-title">Power plan</div>
+                    <div className="ca-rail-row-sub">{activePlan}</div>
+                  </div>
+                </div>
+              </button>
+            </div>
+          </section>
+
+          <section className="ca-rail-card">
+            <div className="ca-rail-head">
+              <span className="ca-rail-title">Top live processes</span>
+              <button type="button" className="ca-link" onClick={() => onNavigate("processes")}>
+                View all
+              </button>
+            </div>
+            <div className="ca-rail-list">
+              {topProcesses.slice(0, 6).map((p) => (
+                <button
+                  key={p.pid}
+                  type="button"
+                  className="ca-rail-row"
+                  onClick={() => onNavigate("processes")}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div className="ca-rail-row-title">{p.name}</div>
+                    <div className="ca-rail-row-sub mono">
+                      PID {p.pid} · {formatBytes(p.memoryBytes)}
+                    </div>
+                  </div>
+                  <span className="mono" style={{ color: p.cpuUsage >= 20 ? "var(--ca-warn)" : "var(--ca-ok)" }}>
+                    {p.cpuUsage.toFixed(1)}%
+                  </span>
+                </button>
+              ))}
+              {topProcesses.length === 0 && (
+                <div className="empty" style={{ padding: "18px 8px" }}>
+                  Waiting for process telemetry
+                </div>
+              )}
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

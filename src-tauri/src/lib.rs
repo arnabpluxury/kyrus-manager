@@ -1,70 +1,125 @@
 mod admin;
 mod apps;
+mod bloatware;
+mod cache;
 mod cleanup;
 mod control;
 mod firewall;
 mod gpu;
+mod mft;
 mod models;
 mod network;
 mod performance;
 mod predict;
 mod process;
+mod progress;
 mod scheduler;
 mod services;
+mod shellutil;
 mod startup;
-mod progress;
 mod storage;
 mod system_extra;
 mod treemap;
+mod updater;
 mod users;
 mod winmgmt;
-mod bloatware;
-mod shellutil;
 
 use models::*;
 use progress::ProgressEmitter;
 use tauri::AppHandle;
 
-#[tauri::command]
-fn get_admin_status() -> AdminStatus {
-    admin::status()
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())
 }
 
-/// One-shot view deep-link for screenshots / automation (`%TEMP%\kyrus-next-view.txt`).
-#[tauri::command]
-fn take_boot_view() -> Option<String> {
-    let path = std::env::temp_dir().join("kyrus-next-view.txt");
-    if !path.exists() {
-        return None;
-    }
-    let raw = std::fs::read_to_string(&path).ok()?;
-    let _ = std::fs::remove_file(&path);
-    let v = raw.trim().to_string();
-    if v.is_empty() {
-        None
-    } else {
-        Some(v)
-    }
-}
-
-#[tauri::command]
-fn relaunch_admin() -> Result<(), String> {
-    admin::relaunch_as_admin()
+async fn blocking_res<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn list_drives() -> Vec<DriveInfo> {
-    storage::list_drives()
+async fn get_admin_status() -> Result<AdminStatus, String> {
+    blocking(admin::status).await
+}
+
+#[tauri::command]
+async fn take_boot_view() -> Result<Option<String>, String> {
+    blocking(|| {
+        let path = std::env::temp_dir().join("kyrus-next-view.txt");
+        if !path.exists() {
+            return None;
+        }
+        let raw = std::fs::read_to_string(&path).ok()?;
+        let _ = std::fs::remove_file(&path);
+        let v = raw.trim().to_string();
+        if v.is_empty() {
+            None
+        } else {
+            Some(v)
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn relaunch_admin() -> Result<(), String> {
+    blocking_res(admin::relaunch_as_admin).await
+}
+
+#[tauri::command]
+async fn list_drives() -> Result<Vec<DriveInfo>, String> {
+    blocking(storage::list_drives).await
 }
 
 #[tauri::command]
 async fn scan_storage(app: AppHandle, options: ScanOptions) -> Result<StorageScanResult, String> {
     let emitter = ProgressEmitter::new(app, "storage");
-    tauri::async_runtime::spawn_blocking(move || {
-        storage::scan_storage_with_progress(options, Some(&emitter))
+    blocking_res(move || storage::scan_storage_with_progress(options, Some(&emitter))).await
+}
+
+#[tauri::command]
+async fn clear_storage_cache() -> Result<(), String> {
+    blocking(|| {
+        cache::clear_dir_size_cache();
+        mft::clear_all();
     })
     .await
-    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn check_for_update() -> Result<updater::UpdateInfo, String> {
+    blocking_res(updater::check_for_update).await
+}
+
+#[tauri::command]
+async fn install_update(
+    app: AppHandle,
+    url: String,
+    asset_name: String,
+    asset_size: Option<u64>,
+) -> Result<String, String> {
+    let emitter = ProgressEmitter::new(app.clone(), "update");
+    let res = blocking_res(move || {
+        updater::download_and_launch_update(&url, &asset_name, asset_size, Some(&emitter))
+    })
+    .await?;
+    // Give the installer a moment to spawn, then exit cleanly so files can be updated
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(900));
+        app.exit(0);
+    });
+    Ok(res)
 }
 
 #[tauri::command]
@@ -77,11 +132,10 @@ async fn find_largest_files(
     let emitter = ProgressEmitter::new(app, "largest");
     let lim = limit.unwrap_or(200);
     let min = min_size_bytes.unwrap_or(50 * 1024 * 1024);
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking_res(move || {
         storage::find_largest_files_with_progress(&root, lim, min, Some(&emitter))
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -94,7 +148,7 @@ async fn build_treemap(
     let emitter = ProgressEmitter::new(app, "treemap");
     let mc = max_children.unwrap_or(24);
     let md = max_depth.unwrap_or(2);
-    tauri::async_runtime::spawn_blocking(move || {
+    blocking_res(move || {
         emitter.emit("mapping", &root, 0, 0, 0, true);
         let result = treemap::build_treemap(&root, mc, md);
         if result.is_ok() {
@@ -103,7 +157,6 @@ async fn build_treemap(
         result
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -134,268 +187,284 @@ async fn discover_temp(app: AppHandle) -> Vec<TempCandidate> {
 }
 
 #[tauri::command]
-fn list_processes() -> Vec<ProcessInfo> {
-    process::refresh_and_list()
+async fn list_processes() -> Result<Vec<ProcessInfo>, String> {
+    blocking(process::refresh_and_list).await
 }
 
 #[tauri::command]
-fn kill_process(pid: u32) -> Result<(), String> {
-    process::kill_process(pid)
+async fn kill_process(pid: u32) -> Result<(), String> {
+    blocking_res(move || process::kill_process(pid)).await
 }
 
 #[tauri::command]
-fn kill_processes(pids: Vec<u32>) -> Vec<(u32, Result<(), String>)> {
-    process::kill_processes(pids)
+async fn kill_processes(pids: Vec<u32>) -> Result<Vec<(u32, Result<(), String>)>, String> {
+    blocking(move || process::kill_processes(pids)).await
 }
 
 #[tauri::command]
-fn set_process_priority(pid: u32, class: String) -> Result<(), String> {
-    process::set_priority(pid, &class)
+async fn set_process_priority(pid: u32, class: String) -> Result<(), String> {
+    blocking_res(move || process::set_priority(pid, &class)).await
 }
 
 #[tauri::command]
-fn get_performance() -> PerformanceSnapshot {
-    performance::snapshot()
+async fn get_performance() -> Result<PerformanceSnapshot, String> {
+    blocking(performance::snapshot).await
 }
 
 #[tauri::command]
-fn list_apps() -> Vec<InstalledApp> {
-    apps::list_installed_apps()
+async fn list_apps() -> Result<Vec<InstalledApp>, String> {
+    blocking(apps::list_installed_apps).await
 }
 
 #[tauri::command]
-fn uninstall_app(id: String, prefer_quiet: bool, auto_advance: bool) -> UninstallResult {
-    apps::uninstall_app(&id, prefer_quiet, auto_advance)
+async fn uninstall_app(
+    id: String,
+    prefer_quiet: bool,
+    auto_advance: bool,
+) -> Result<UninstallResult, String> {
+    blocking(move || apps::uninstall_app(&id, prefer_quiet, auto_advance)).await
 }
 
 #[tauri::command]
-fn uninstall_apps(ids: Vec<String>, prefer_quiet: bool, auto_advance: bool) -> Vec<UninstallResult> {
-    apps::uninstall_many(ids, prefer_quiet, auto_advance)
+async fn uninstall_apps(
+    ids: Vec<String>,
+    prefer_quiet: bool,
+    auto_advance: bool,
+) -> Result<Vec<UninstallResult>, String> {
+    blocking(move || apps::uninstall_many(ids, prefer_quiet, auto_advance)).await
 }
 
 #[tauri::command]
-fn list_services() -> Result<Vec<ServiceInfo>, String> {
-    services::list_services()
+async fn list_services() -> Result<Vec<ServiceInfo>, String> {
+    blocking_res(services::list_services).await
 }
 
 #[tauri::command]
-fn control_service(name: String, action: String) -> Result<String, String> {
-    services::control_service(&name, &action)
+async fn control_service(name: String, action: String) -> Result<String, String> {
+    blocking_res(move || services::control_service(&name, &action)).await
 }
 
 #[tauri::command]
-fn list_startup() -> Vec<StartupItem> {
-    startup::list_startup()
+async fn list_startup() -> Result<Vec<StartupItem>, String> {
+    blocking(startup::list_startup).await
 }
 
 #[tauri::command]
-fn disable_startup(name: String, location: String) -> Result<(), String> {
-    startup::disable_startup(&name, &location)
+async fn disable_startup(name: String, location: String) -> Result<(), String> {
+    blocking_res(move || startup::disable_startup(&name, &location)).await
 }
 
 #[tauri::command]
-fn predict_space(request: PredictRequest) -> SpacePrediction {
-    predict::predict(request)
+async fn predict_space(request: PredictRequest) -> Result<SpacePrediction, String> {
+    blocking(move || predict::predict(request)).await
 }
 
 #[tauri::command]
-fn control_catalog() -> Vec<control::ControlAction> {
-    control::catalog()
+async fn control_catalog() -> Result<Vec<control::ControlAction>, String> {
+    blocking(control::catalog).await
 }
 
 #[tauri::command]
-fn run_control_action(id: String) -> Result<String, String> {
-    control::run_action(&id)
+async fn run_control_action(id: String) -> Result<String, String> {
+    blocking_res(move || control::run_action(&id)).await
 }
 
 #[tauri::command]
-fn list_gpus() -> Vec<gpu::GpuInfo> {
-    gpu::list_gpus()
+async fn list_gpus() -> Result<Vec<gpu::GpuInfo>, String> {
+    blocking(gpu::list_gpus).await
 }
 
 #[tauri::command]
-fn nvidia_snapshot() -> gpu::NvidiaSnapshot {
-    gpu::nvidia_snapshot()
+async fn nvidia_snapshot() -> Result<gpu::NvidiaSnapshot, String> {
+    blocking(gpu::nvidia_snapshot).await
 }
 
 #[tauri::command]
-fn firewall_profiles() -> Result<Vec<firewall::FirewallProfile>, String> {
-    firewall::list_profiles()
+async fn firewall_profiles() -> Result<Vec<firewall::FirewallProfile>, String> {
+    blocking_res(firewall::list_profiles).await
 }
 
 #[tauri::command]
-fn firewall_rules(limit: Option<usize>) -> Result<Vec<firewall::FirewallRule>, String> {
-    firewall::list_rules(limit.unwrap_or(200))
+async fn firewall_rules(limit: Option<usize>) -> Result<Vec<firewall::FirewallRule>, String> {
+    let lim = limit.unwrap_or(200);
+    blocking_res(move || firewall::list_rules(lim)).await
 }
 
 #[tauri::command]
-fn firewall_set_state(profile: String, enable: bool) -> Result<String, String> {
-    firewall::set_profile_state(&profile, enable)
+async fn firewall_set_state(profile: String, enable: bool) -> Result<String, String> {
+    blocking_res(move || firewall::set_profile_state(&profile, enable)).await
 }
 
 #[tauri::command]
-fn list_scheduled_tasks(limit: Option<usize>) -> Result<Vec<scheduler::ScheduledTask>, String> {
-    scheduler::list_tasks(limit.unwrap_or(400))
+async fn list_scheduled_tasks(
+    limit: Option<usize>,
+) -> Result<Vec<scheduler::ScheduledTask>, String> {
+    let lim = limit.unwrap_or(400);
+    blocking_res(move || scheduler::list_tasks(lim)).await
 }
 
 #[tauri::command]
-fn run_scheduled_task(name: String) -> Result<String, String> {
-    scheduler::run_task(&name)
+async fn run_scheduled_task(name: String) -> Result<String, String> {
+    blocking_res(move || scheduler::run_task(&name)).await
 }
 
 #[tauri::command]
-fn end_scheduled_task(name: String) -> Result<String, String> {
-    scheduler::end_task(&name)
+async fn end_scheduled_task(name: String) -> Result<String, String> {
+    blocking_res(move || scheduler::end_task(&name)).await
 }
 
 #[tauri::command]
-fn set_scheduled_task(name: String, enable: bool) -> Result<String, String> {
-    scheduler::change_task(&name, enable)
+async fn set_scheduled_task(name: String, enable: bool) -> Result<String, String> {
+    blocking_res(move || scheduler::change_task(&name, enable)).await
 }
 
 #[tauri::command]
-fn list_network_adapters() -> Vec<network::NetworkAdapter> {
-    network::list_adapters()
+async fn list_network_adapters() -> Result<Vec<network::NetworkAdapter>, String> {
+    blocking(network::list_adapters).await
 }
 
 #[tauri::command]
-fn ipconfig_all() -> Result<Vec<network::IpConfigEntry>, String> {
-    network::ipconfig_all()
+async fn ipconfig_all() -> Result<Vec<network::IpConfigEntry>, String> {
+    blocking_res(network::ipconfig_all).await
 }
 
 #[tauri::command]
-fn list_user_sessions() -> Result<Vec<users::UserSession>, String> {
-    users::list_sessions()
+async fn list_user_sessions() -> Result<Vec<users::UserSession>, String> {
+    blocking_res(users::list_sessions).await
 }
 
 #[tauri::command]
-fn list_local_users() -> Result<Vec<String>, String> {
-    users::list_local_users()
+async fn list_local_users() -> Result<Vec<String>, String> {
+    blocking_res(users::list_local_users).await
 }
 
 #[tauri::command]
-fn list_env_vars() -> Vec<system_extra::EnvVar> {
-    system_extra::list_env_vars()
+async fn list_env_vars() -> Result<Vec<system_extra::EnvVar>, String> {
+    blocking(system_extra::list_env_vars).await
 }
 
 #[tauri::command]
-fn list_power_plans() -> Result<Vec<system_extra::PowerPlan>, String> {
-    system_extra::list_power_plans()
+async fn list_power_plans() -> Result<Vec<system_extra::PowerPlan>, String> {
+    blocking_res(system_extra::list_power_plans).await
 }
 
 #[tauri::command]
-fn set_power_plan(guid: String) -> Result<String, String> {
-    system_extra::set_power_plan(&guid)
+async fn set_power_plan(guid: String) -> Result<String, String> {
+    blocking_res(move || system_extra::set_power_plan(&guid)).await
 }
 
 #[tauri::command]
-fn recent_system_errors(limit: Option<usize>) -> Result<Vec<system_extra::EventEntry>, String> {
-    system_extra::recent_errors(limit.unwrap_or(80))
+async fn recent_system_errors(
+    limit: Option<usize>,
+) -> Result<Vec<system_extra::EventEntry>, String> {
+    let lim = limit.unwrap_or(80);
+    blocking_res(move || system_extra::recent_errors(lim)).await
 }
 
 #[tauri::command]
-fn reveal_in_explorer(path: String) -> Result<String, String> {
-    system_extra::reveal_in_explorer(&path)
+async fn reveal_in_explorer(path: String) -> Result<String, String> {
+    blocking_res(move || system_extra::reveal_in_explorer(&path)).await
 }
 
 #[tauri::command]
-fn kill_process_tree(pid: u32) -> Result<(), String> {
-    process::kill_process_tree(pid)
+async fn kill_process_tree(pid: u32) -> Result<(), String> {
+    blocking_res(move || process::kill_process_tree(pid)).await
 }
 
 #[tauri::command]
-fn suspend_process(pid: u32) -> Result<(), String> {
-    process::suspend_process(pid)
+async fn suspend_process(pid: u32) -> Result<(), String> {
+    blocking_res(move || process::suspend_process(pid)).await
 }
 
 #[tauri::command]
-fn resume_process(pid: u32) -> Result<(), String> {
-    process::resume_process(pid)
+async fn resume_process(pid: u32) -> Result<(), String> {
+    blocking_res(move || process::resume_process(pid)).await
 }
 
 #[tauri::command]
-fn disk_inventory() -> Result<winmgmt::DiskInventory, String> {
-    winmgmt::disk_inventory()
+async fn disk_inventory() -> Result<winmgmt::DiskInventory, String> {
+    blocking_res(winmgmt::disk_inventory).await
 }
 
 #[tauri::command]
-fn set_disk_online(number: i32, online: bool) -> Result<String, String> {
-    winmgmt::set_disk_online(number, online)
+async fn set_disk_online(number: i32, online: bool) -> Result<String, String> {
+    blocking_res(move || winmgmt::set_disk_online(number, online)).await
 }
 
 #[tauri::command]
-fn set_disk_readonly(number: i32, read_only: bool) -> Result<String, String> {
-    winmgmt::set_disk_readonly(number, read_only)
+async fn set_disk_readonly(number: i32, read_only: bool) -> Result<String, String> {
+    blocking_res(move || winmgmt::set_disk_readonly(number, read_only)).await
 }
 
 #[tauri::command]
-fn list_devices(class: Option<String>) -> Result<Vec<winmgmt::DeviceEntry>, String> {
-    winmgmt::list_devices(class)
+async fn list_devices(class: Option<String>) -> Result<Vec<winmgmt::DeviceEntry>, String> {
+    blocking_res(move || winmgmt::list_devices(class)).await
 }
 
 #[tauri::command]
-fn set_device_enabled(instance_id: String, enable: bool) -> Result<String, String> {
-    winmgmt::set_device_enabled(&instance_id, enable)
+async fn set_device_enabled(instance_id: String, enable: bool) -> Result<String, String> {
+    blocking_res(move || winmgmt::set_device_enabled(&instance_id, enable)).await
 }
 
 #[tauri::command]
-fn system_about() -> Result<winmgmt::SystemAbout, String> {
-    winmgmt::system_about()
+async fn system_about() -> Result<winmgmt::SystemAbout, String> {
+    blocking_res(winmgmt::system_about).await
 }
 
 #[tauri::command]
-fn list_event_log(
+async fn list_event_log(
     log: Option<String>,
     limit: Option<usize>,
     level: Option<String>,
 ) -> Result<Vec<winmgmt::EventLogEntry>, String> {
-    winmgmt::list_events(
-        log.as_deref().unwrap_or("System"),
-        limit.unwrap_or(120),
-        level,
-    )
+    blocking_res(move || {
+        winmgmt::list_events(
+            log.as_deref().unwrap_or("System"),
+            limit.unwrap_or(120),
+            level,
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-fn set_adapter_enabled(name: String, enable: bool) -> Result<String, String> {
-    winmgmt::set_adapter_enabled(&name, enable)
+async fn set_adapter_enabled(name: String, enable: bool) -> Result<String, String> {
+    blocking_res(move || winmgmt::set_adapter_enabled(&name, enable)).await
 }
 
 #[tauri::command]
-fn rescan_disks() -> Result<String, String> {
-    winmgmt::rescan_disks()
+async fn rescan_disks() -> Result<String, String> {
+    blocking_res(winmgmt::rescan_disks).await
 }
 
 #[tauri::command]
-fn assign_drive_letter(
+async fn assign_drive_letter(
     disk_number: i32,
     partition_number: i32,
     letter: String,
 ) -> Result<String, String> {
-    winmgmt::assign_drive_letter(disk_number, partition_number, &letter)
+    blocking_res(move || winmgmt::assign_drive_letter(disk_number, partition_number, &letter)).await
 }
 
 #[tauri::command]
-fn remove_drive_letter(disk_number: i32, partition_number: i32) -> Result<String, String> {
-    winmgmt::remove_drive_letter(disk_number, partition_number)
+async fn remove_drive_letter(disk_number: i32, partition_number: i32) -> Result<String, String> {
+    blocking_res(move || winmgmt::remove_drive_letter(disk_number, partition_number)).await
 }
 
 #[tauri::command]
-fn initialize_disk(number: i32, style: Option<String>) -> Result<String, String> {
-    winmgmt::initialize_disk(number, style.as_deref().unwrap_or("GPT"))
+async fn initialize_disk(number: i32, style: Option<String>) -> Result<String, String> {
+    blocking_res(move || winmgmt::initialize_disk(number, style.as_deref().unwrap_or("GPT"))).await
 }
 
 #[tauri::command]
-fn open_volume(letter: String) -> Result<String, String> {
-    winmgmt::open_volume(&letter)
+async fn open_volume(letter: String) -> Result<String, String> {
+    blocking_res(move || winmgmt::open_volume(&letter)).await
 }
 
 #[tauri::command]
 async fn scan_bloatware(app: AppHandle) -> Result<bloatware::BloatScanResult, String> {
     let emitter = ProgressEmitter::new(app, "bloatware");
-    tauri::async_runtime::spawn_blocking(move || bloatware::scan_bloatware(Some(&emitter)))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking_res(move || bloatware::scan_bloatware(Some(&emitter))).await
 }
 
 #[tauri::command]
@@ -407,8 +476,6 @@ async fn remove_bloat_items(ids: Vec<String>) -> Vec<bloatware::BloatRemoveResul
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Release builds always elevate (UAC). Debug/`tauri dev` stays asInvoker so
-    // cargo can spawn the process and Vite on localhost:1420 keeps working.
     #[cfg(all(windows, not(debug_assertions)))]
     {
         if !admin::is_elevated() {
@@ -422,16 +489,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            #[cfg(target_os = "windows")]
-            {
-                use tauri::Manager;
-                if let Some(window) = app.get_webview_window("main") {
-                    // Prefer Mica; Acrylic is a fallback on unsupported builds.
-                    if window_vibrancy::apply_mica(&window, Some(true)).is_err() {
-                        let _ = window_vibrancy::apply_acrylic(&window, Some((18, 22, 28, 180)));
-                    }
-                }
-            }
+            // Start real-time telemetry engine + parallel startup pre-warmer immediately.
+            performance::start_telemetry_engine(app.handle().clone());
+            cache::prewarm_background();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -440,6 +500,9 @@ pub fn run() {
             relaunch_admin,
             list_drives,
             scan_storage,
+            clear_storage_cache,
+            check_for_update,
+            install_update,
             find_largest_files,
             delete_paths,
             discover_temp,

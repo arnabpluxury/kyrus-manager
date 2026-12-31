@@ -30,6 +30,7 @@ const TITLES: Record<string, string> = {
   bloatware: "Bloatware Free scan",
   delete: "Removing items",
   uninstall: "Uninstalling apps",
+  update: "Downloading update",
 };
 
 type BusyApi = {
