@@ -43,10 +43,12 @@ const BusyContext = createContext<BusyApi | null>(null);
 
 export function BusyProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<BusyState>(idleBusy);
+  const [minimized, setMinimized] = useState(false);
   const activeJob = useRef<string | null>(null);
 
   const begin = useCallback((job: string, title?: string) => {
     activeJob.current = job;
+    setMinimized(false);
     setState({
       active: true,
       title: title || TITLES[job] || "Working",
@@ -63,6 +65,7 @@ export function BusyProvider({ children }: { children: ReactNode }) {
   const end = useCallback((job?: string) => {
     if (job && activeJob.current && job !== activeJob.current) return;
     activeJob.current = null;
+    setMinimized(false);
     setState(idleBusy());
   }, []);
 
@@ -112,7 +115,10 @@ export function BusyProvider({ children }: { children: ReactNode }) {
   return (
     <BusyContext.Provider value={value}>
       {children}
-      <PixelLoader state={state} />
+      <PixelLoader
+        state={minimized ? idleBusy() : state}
+        onMinimize={() => setMinimized(true)}
+      />
     </BusyContext.Provider>
   );
 }

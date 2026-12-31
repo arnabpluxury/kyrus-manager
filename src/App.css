@@ -133,10 +133,20 @@ html[data-theme="light"] ::-webkit-scrollbar-thumb {
   font-weight: 400;
 }
 
-/* 42px Centered Full-Pill Command & Global Search Bar */
+/* 42px Centered Full-Pill Command & Global Search Bar + Activity Ring */
+.ca-topbar-center {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
 .ca-search-wrap {
   position: relative;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   -webkit-app-region: no-drag;
 }
 
@@ -921,6 +931,8 @@ html[data-theme="light"] .field:focus-within {
   text-align: left;
   color: inherit;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   margin-bottom: 0;
   transition: background-color 150ms var(--ease), transform 180ms var(--spring);
 }
@@ -974,6 +986,18 @@ button.stat-card:hover {
   color: var(--ca-ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ca-wrap-title {
+  display: block;
+  white-space: normal;
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  word-break: break-word;
 }
 
 .stat-card .sub,
@@ -1785,6 +1809,532 @@ html[data-theme="light"] .clivne-dock-fill {
 
 html[data-theme="light"] .clivne-dock-pct {
   background: rgba(245, 242, 235, 0.14);
+}
+
+.clivne-dock-min {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  background: rgba(28, 27, 25, 0.12);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background-color 140ms var(--ease), transform 160ms var(--spring);
+}
+
+.clivne-dock-min:hover {
+  background: rgba(28, 27, 25, 0.22);
+  transform: translateY(-1px);
+}
+
+html[data-theme="light"] .clivne-dock-min {
+  background: rgba(245, 242, 235, 0.16);
+}
+
+html[data-theme="light"] .clivne-dock-min:hover {
+  background: rgba(245, 242, 235, 0.26);
+}
+
+/* Top-bar Circular Activity Ring & Background Jobs Popover */
+.ca-jobs-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ca-jobs-ring-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  background: var(--ca-hover);
+  display: grid;
+  place-items: center;
+  color: var(--ca-ink-2);
+  transition: background-color 150ms var(--ease), transform 180ms var(--spring);
+}
+
+.ca-jobs-ring-btn:hover,
+.ca-jobs-ring-btn.is-open {
+  background: var(--ca-pill);
+  color: var(--ca-ink);
+}
+
+.ca-jobs-ring-btn.is-active {
+  background: var(--ca-card);
+}
+
+.ca-ring-svg {
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+}
+
+.ca-ring-svg.is-spin {
+  animation: ca-ring-spin 1.8s linear infinite;
+}
+
+@keyframes ca-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.ca-ring-glyph {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+}
+
+.ca-ring-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background: var(--ca-cta-bg);
+  color: var(--ca-cta-ink);
+  font-size: 10px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.ca-jobs-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(410px, calc(100vw - 32px));
+  z-index: 80;
+  padding: 16px;
+}
+
+.ca-jobs-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ca-jobs-pop-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ca-ink);
+}
+
+.ca-jobs-pop-sub {
+  font-size: 12px;
+  color: var(--ca-ink-muted);
+  margin-top: 2px;
+}
+
+.ca-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.ca-job-item {
+  background: var(--ca-inset);
+  border-radius: var(--r-inset);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ca-job-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ca-job-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--ca-card);
+  color: var(--ca-ink);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ca-job-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-job-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ca-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ca-job-detail {
+  font-size: 11.5px;
+  color: var(--ca-ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.ca-job-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-track);
+  overflow: hidden;
+}
+
+.ca-job-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ca-ok);
+  transform-origin: left center;
+  transition: transform 180ms var(--ease);
+}
+
+.ca-job-fill.indeterminate {
+  width: 36%;
+  animation: clivne-indeterminate 1.15s ease-in-out infinite;
+}
+
+.ca-job-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ca-job-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-job-dismiss {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  color: var(--ca-ink-muted);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.ca-job-dismiss:hover {
+  background: var(--ca-pill);
+  color: var(--ca-ink);
+}
+
+/* Highlighted Tactile Attention Callouts (Borderless, Calm, High Visibility) */
+.ca-callout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--r-card);
+  margin-bottom: 16px;
+  background: var(--ca-card);
+  border: none;
+  box-shadow: none;
+}
+
+.ca-callout.is-warn {
+  background: rgba(229, 169, 59, 0.13);
+}
+
+.ca-callout.is-danger {
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.ca-callout.is-info {
+  background: rgba(110, 168, 254, 0.12);
+}
+
+.ca-callout.is-ok {
+  background: rgba(52, 211, 153, 0.12);
+}
+
+html[data-theme="light"] .ca-callout.is-warn {
+  background: rgba(180, 118, 16, 0.13);
+}
+
+html[data-theme="light"] .ca-callout.is-danger {
+  background: rgba(197, 48, 48, 0.12);
+}
+
+html[data-theme="light"] .ca-callout.is-info {
+  background: rgba(37, 99, 235, 0.1);
+}
+
+html[data-theme="light"] .ca-callout.is-ok {
+  background: rgba(15, 138, 95, 0.11);
+}
+
+.ca-callout-medallion {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ca-callout.is-warn .ca-callout-medallion {
+  background: rgba(229, 169, 59, 0.22);
+  color: var(--ca-warn);
+}
+
+.ca-callout.is-danger .ca-callout-medallion {
+  background: rgba(248, 113, 113, 0.22);
+  color: var(--ca-err);
+}
+
+.ca-callout.is-info .ca-callout-medallion {
+  background: rgba(110, 168, 254, 0.22);
+  color: var(--ca-link);
+}
+
+.ca-callout.is-ok .ca-callout-medallion {
+  background: rgba(52, 211, 153, 0.22);
+  color: var(--ca-ok);
+}
+
+.ca-callout-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ca-callout-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ca-ink);
+  letter-spacing: -0.01em;
+}
+
+.ca-callout-text {
+  font-size: 12.5px;
+  color: var(--ca-ink-2);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.ca-callout-action {
+  flex-shrink: 0;
+}
+
+/* Real Hardware Brand Photography Banners with Clivne Soft Edge Blur Scrim */
+.ca-hw-banner {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-height: 196px;
+  margin-bottom: 18px;
+  background: var(--ca-card);
+  display: flex;
+  align-items: flex-end;
+}
+
+.ca-hw-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.02);
+  filter: saturate(1.04) contrast(1.02);
+}
+
+.ca-hw-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      95deg,
+      rgba(6, 6, 7, 0.94) 0%,
+      rgba(6, 6, 7, 0.78) 48%,
+      rgba(6, 6, 7, 0.34) 100%
+    ),
+    radial-gradient(ellipse at 100% 0%, rgba(245, 242, 235, 0.08) 0%, transparent 56%);
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+
+html[data-theme="light"] .ca-hw-banner-scrim {
+  background:
+    linear-gradient(
+      95deg,
+      rgba(245, 242, 235, 0.96) 0%,
+      rgba(242, 239, 233, 0.84) 52%,
+      rgba(234, 230, 223, 0.36) 100%
+    ),
+    radial-gradient(ellipse at 100% 0%, rgba(255, 250, 240, 0.32) 0%, transparent 56%);
+}
+
+.ca-hw-banner-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 24px 26px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.ca-hw-banner-copy {
+  max-width: 720px;
+  min-width: 0;
+}
+
+.ca-hw-brand-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ca-ink-2);
+  margin-bottom: 6px;
+}
+
+.ca-hw-banner-title {
+  margin: 0;
+  font-size: clamp(20px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: var(--ca-ink);
+  text-wrap: balance;
+}
+
+.ca-hw-banner-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ca-ink-2);
+  line-height: 1.45;
+}
+
+.ca-hw-banner-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.ca-hw-metric-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 9999px;
+  background: rgba(14, 14, 16, 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+html[data-theme="light"] .ca-hw-metric-pill {
+  background: rgba(245, 242, 235, 0.82);
+}
+
+.ca-hw-metric-lbl {
+  font-size: 11px;
+  color: var(--ca-ink-muted);
+}
+
+.ca-hw-metric-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ca-ink);
+}
+
+.ca-hw-banner-right {
+  flex-shrink: 0;
+}
+
+/* Hardware Sub-Tabs & Big RAM/SSD/GPU Progress Bars */
+.ca-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 9999px;
+  background: var(--ca-card);
+  margin-bottom: 18px;
+}
+
+.ca-subtab {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ca-ink-2);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+
+.ca-subtab:hover {
+  color: var(--ca-ink);
+  background: var(--ca-hover);
+}
+
+.ca-subtab.is-active {
+  background: var(--ca-cta-bg);
+  color: var(--ca-cta-ink);
+  font-weight: 600;
+}
+
+.ca-hw-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ca-big-bar-card {
+  background: var(--ca-card);
+  border-radius: var(--r-card);
+  padding: 18px 20px;
+}
+
+.ca-big-bar-card .meter {
+  height: 10px;
+  margin-top: 12px;
+}
+
+.ca-big-bar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ca-big-bar-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ca-ink);
+  letter-spacing: -0.015em;
+}
+
+.ca-smart-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--ca-ink-2);
 }
 
 .ca-update-pill {

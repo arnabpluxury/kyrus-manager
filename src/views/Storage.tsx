@@ -5,6 +5,7 @@ import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { DriveInfo, SpacePrediction, StorageEntry, StorageScanResult } from "../types";
 import { Button } from "../components/Button";
+import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Field } from "../components/Field";
@@ -119,14 +120,14 @@ export default function StorageView({ notify }: Props) {
     if (!paths.length) return;
     const ok = await ask({
       title: "Delete items",
-      message: `Permanently delete ${paths.length} item(s)? This cannot be undone.`,
+      message: `Move ${paths.length} item(s) out of this folder? Same-volume deletions stay reversible from the top-bar Activity Ring until dismissed.`,
       confirmLabel: "Delete",
     });
     if (!ok) return;
     busy.begin("delete", `Removing ${paths.length} item(s)`);
     try {
       const result = await api.deletePaths(paths);
-      notify(`Freed ${formatBytes(result.freedBytes)} (${result.failed.length} failed)`);
+      notify(`Freed ${formatBytes(result.freedBytes)} (${result.failed.length} failed) · Undo available in Activity Ring`);
       await runScan(root, deep, false);
     } catch (e) {
       notify(String(e));
@@ -234,9 +235,29 @@ export default function StorageView({ notify }: Props) {
           </div>
           <Meter value={activeDrive.usedPercent} tone="disk" />
           {scan?.unaccountedBytes != null && scan.unaccountedBytes > 50 * 1024 * 1024 && (
-            <div className="sub" style={{ marginTop: 10 }}>
-              {formatBytes(scan.unaccountedBytes)} of used space is outside this folder ({accountedPct.toFixed(0)}%
-              accounted). Protected system files or locked entries skipped: {scan.inaccessibleCount ?? 0}.
+            <div style={{ marginTop: 14 }}>
+              <Callout
+                tone="warn"
+                title={`${formatBytes(scan.unaccountedBytes)} outside current view (${accountedPct.toFixed(0)}% accounted)`}
+                action={
+                  (scan.inaccessibleCount ?? 0) > 0 ? (
+                    <Button
+                      className="compact"
+                      onClick={() =>
+                        api
+                          .relaunchAdmin()
+                          .then(() => notify("Elevation requested"))
+                          .catch((e) => notify(String(e)))
+                      }
+                    >
+                      Elevate
+                    </Button>
+                  ) : undefined
+                }
+              >
+                Windows system volume metadata, shadow copies, or {scan.inaccessibleCount ?? 0} protected/locked paths
+                were skipped. Run elevated for direct NTFS $MFT access.
+              </Callout>
             </div>
           )}
         </Panel>

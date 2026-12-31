@@ -4,6 +4,7 @@ import { getCached, setCached } from "../lib/cache";
 import { useBusy } from "../lib/busy";
 import type { BloatItem, BloatScanResult } from "../types";
 import { Button } from "../components/Button";
+import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Field } from "../components/Field";
@@ -142,14 +143,38 @@ export default function BloatwareView({ notify }: Props) {
         </div>
       )}
 
+      {result && result.threatCount > 0 && (
+        <Callout tone="danger" title={`${result.threatCount} Windows Defender detection(s) require attention`}>
+          Review the highlighted threat rows below before remediating. High-severity items are pre-selected for action.
+        </Callout>
+      )}
+
+      {result && !result.elevated && (
+        <Callout
+          tone="warn"
+          title="Running with Standard privileges"
+          action={
+            <Button
+              className="compact"
+              onClick={() =>
+                api
+                  .relaunchAdmin()
+                  .then(() => notify("Elevation requested"))
+                  .catch((e) => notify(String(e)))
+              }
+            >
+              Elevate
+            </Button>
+          }
+        >
+          Provisioned OEM packages and system telemetry services require Administrator access to remove or disable.
+        </Callout>
+      )}
+
       {result?.notes?.length ? (
-        <Panel title="Scan notes" subtitle="Every action is explicit and requires confirmation">
-          <ul className="note-list">
-            {result.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        </Panel>
+        <Callout tone="info" title="Audit notes">
+          {result.notes.join(" · ")}
+        </Callout>
       ) : null}
 
       <Panel

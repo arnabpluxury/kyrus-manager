@@ -6,6 +6,7 @@ import { formatBytes } from "./lib/format";
 import { usePrefs } from "./lib/prefs";
 import { useTelemetry } from "./lib/telemetry";
 import type { AdminStatus, ControlAction, UpdateInfo, ViewId } from "./types";
+import { ActiveJobsRing } from "./components/ActiveJobsRing";
 import { Button } from "./components/Button";
 import { Chip } from "./components/Chip";
 import { Icon, type IconName } from "./components/Icon";
@@ -17,6 +18,9 @@ import TreemapView from "./views/Treemap";
 import ProcessesView from "./views/Processes";
 import PerformanceView from "./views/Performance";
 import GpuView from "./views/Gpu";
+import HardwareView from "./views/Hardware";
+import SensorsView from "./views/Sensors";
+import DxDiagView from "./views/DxDiag";
 import AppsView from "./views/Apps";
 import ServicesView from "./views/Services";
 import StartupView from "./views/Startup";
@@ -58,7 +62,10 @@ const NAV: NavEntry[] = [
   { id: "apps", label: "Applications", group: "Storage", icon: "apps", keywords: "programs uninstall software" },
   { id: "processes", label: "Processes", group: "Task Manager", icon: "processes", keywords: "tasks pid kill suspend priority cpu ram" },
   { id: "performance", label: "Performance", group: "Task Manager", icon: "performance", keywords: "graphs cpu memory disk network live" },
-  { id: "gpu", label: "GPU", group: "Task Manager", icon: "gpu", keywords: "graphics nvidia amd intel vram" },
+  { id: "gpu", label: "GPU", group: "Task Manager", icon: "gpu", keywords: "graphics nvidia amd intel vram gpuz" },
+  { id: "hardware", label: "Hardware & Specs", group: "Task Manager", icon: "hardware", keywords: "cpuz ram spd dimm ssd smart crystaldiskinfo motherboard bios" },
+  { id: "sensors", label: "Sensors & Temps", group: "Task Manager", icon: "sensors", keywords: "hwmonitor temperature thermal voltage fan watt hotspot" },
+  { id: "dxdiag", label: "DxDiag", group: "Task Manager", icon: "dxdiag", keywords: "directx display audio sound diagnostics wddm" },
   { id: "services", label: "Services", group: "Task Manager", icon: "services", keywords: "daemons scm start stop restart" },
   { id: "startup", label: "Startup", group: "Task Manager", icon: "startup", keywords: "boot run registry autostart" },
   { id: "users", label: "Users", group: "Task Manager", icon: "users", keywords: "sessions accounts logon" },
@@ -295,67 +302,70 @@ export default function App() {
           )}
         </div>
 
-        <div className="ca-search-wrap" ref={searchWrapRef}>
-          <div className="ca-search-pill">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
-              <path d="M20 20L16.2 16.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              aria-label="Quick jump to any module or Windows tool"
-              placeholder="Jump to storage, processes, services, firewall, or tools"
-              onFocus={() => setSearchOpen(true)}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSearchOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  setSelectedHit((i) => Math.min(paletteHits.length - 1, i + 1));
-                } else if (e.key === "ArrowUp") {
-                  e.preventDefault();
-                  setSelectedHit((i) => Math.max(0, i - 1));
-                } else if (e.key === "Enter" && paletteHits[selectedHit]) {
-                  e.preventDefault();
-                  activateHit(paletteHits[selectedHit]);
-                }
-              }}
-            />
-            <span className="ca-kbd">Ctrl K</span>
-          </div>
-
-          {searchOpen && (
-            <div className="ca-palette-drop ca-modal-sheet" role="listbox" aria-label="Quick jump results">
-              {paletteHits.map((hit, idx) => (
-                <button
-                  key={hit.key}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === selectedHit}
-                  className={`ca-palette-item${idx === selectedHit ? " is-selected" : ""}`}
-                  onMouseEnter={() => setSelectedHit(idx)}
-                  onClick={() => activateHit(hit)}
-                >
-                  <div className="ca-palette-left">
-                    <div>
-                      <div className="ca-rail-row-title">{hit.title}</div>
-                      <div className="ca-rail-row-sub">{hit.sub}</div>
-                    </div>
-                  </div>
-                  <span className="ca-palette-kind">{hit.kind === "view" ? "View" : "Run"}</span>
-                </button>
-              ))}
-              {paletteHits.length === 0 && (
-                <div className="empty" style={{ padding: "18px 12px" }}>
-                  No matching views or tools
-                </div>
-              )}
+        <div className="ca-topbar-center">
+          <div className="ca-search-wrap" ref={searchWrapRef}>
+            <div className="ca-search-pill">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+                <path d="M20 20L16.2 16.2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                aria-label="Quick jump to any module or Windows tool"
+                placeholder="Jump to storage, CPU-Z, sensors, DxDiag, or tools"
+                onFocus={() => setSearchOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setSelectedHit((i) => Math.min(paletteHits.length - 1, i + 1));
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setSelectedHit((i) => Math.max(0, i - 1));
+                  } else if (e.key === "Enter" && paletteHits[selectedHit]) {
+                    e.preventDefault();
+                    activateHit(paletteHits[selectedHit]);
+                  }
+                }}
+              />
+              <span className="ca-kbd">Ctrl K</span>
             </div>
-          )}
+
+            {searchOpen && (
+              <div className="ca-palette-drop ca-modal-sheet" role="listbox" aria-label="Quick jump results">
+                {paletteHits.map((hit, idx) => (
+                  <button
+                    key={hit.key}
+                    type="button"
+                    role="option"
+                    aria-selected={idx === selectedHit}
+                    className={`ca-palette-item${idx === selectedHit ? " is-selected" : ""}`}
+                    onMouseEnter={() => setSelectedHit(idx)}
+                    onClick={() => activateHit(hit)}
+                  >
+                    <div className="ca-palette-left">
+                      <div>
+                        <div className="ca-rail-row-title">{hit.title}</div>
+                        <div className="ca-rail-row-sub">{hit.sub}</div>
+                      </div>
+                    </div>
+                    <span className="ca-palette-kind">{hit.kind === "view" ? "View" : "Run"}</span>
+                  </button>
+                ))}
+                {paletteHits.length === 0 && (
+                  <div className="empty" style={{ padding: "18px 12px" }}>
+                    No matching views or tools
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <ActiveJobsRing notify={notify} />
         </div>
 
         <div className="ca-topbar-actions">
@@ -502,7 +512,7 @@ export default function App() {
               </div>
             </div>
             <div className="machine-ver ca-rail-footer-meta">
-              <span>v{updateInfo?.currentVersion ?? "0.3.0"}</span>
+              <span>v{updateInfo?.currentVersion ?? "0.4.0"}</span>
               <span>{lastLatencyMs != null ? `${lastLatencyMs.toFixed(1)} ms` : "live"}</span>
             </div>
           </div>
@@ -516,8 +526,11 @@ export default function App() {
             {view === "diskAnalyzer" && <DiskAnalyzerView notify={notify} />}
             {view === "cleanup" && <CleanupView notify={notify} />}
             {view === "processes" && <ProcessesView notify={notify} />}
-            {view === "performance" && <PerformanceView />}
-            {view === "gpu" && <GpuView notify={notify} />}
+            {view === "performance" && <PerformanceView onNavigate={setView} />}
+            {view === "gpu" && <GpuView notify={notify} onNavigate={setView} />}
+            {view === "hardware" && <HardwareView notify={notify} />}
+            {view === "sensors" && <SensorsView notify={notify} />}
+            {view === "dxdiag" && <DxDiagView notify={notify} />}
             {view === "apps" && <AppsView notify={notify} />}
             {view === "services" && <ServicesView notify={notify} />}
             {view === "startup" && <StartupView notify={notify} />}

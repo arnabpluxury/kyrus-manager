@@ -6,6 +6,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { BusyProvider } from "./lib/busy";
+import { JobsProvider } from "./lib/jobs";
 import { PrefsProvider } from "./lib/prefs";
 import { TelemetryProvider } from "./lib/telemetry";
 
@@ -13,9 +14,11 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <PrefsProvider>
       <TelemetryProvider>
-        <BusyProvider>
-          <App />
-        </BusyProvider>
+        <JobsProvider>
+          <BusyProvider>
+            <App />
+          </BusyProvider>
+        </JobsProvider>
       </TelemetryProvider>
     </PrefsProvider>
   </React.StrictMode>,

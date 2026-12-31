@@ -162,7 +162,8 @@ pub fn prewarm_background() {
                     let _ = crate::users::list_local_users();
                 });
             });
-            // Heavier optional WMI/PowerShell inventory + C: NTFS $MFT pre-warm quietly in background
+            // Heavier optional WMI/PowerShell inventory + hardware suite + C: NTFS $MFT pre-warm quietly in background
+            let _ = crate::hardware::hardware_suite(false);
             let _ = crate::winmgmt::disk_inventory();
             let _ = crate::gpu::nvidia_snapshot();
             let _ = crate::mft::get_or_build('C', None);

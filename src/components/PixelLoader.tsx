@@ -33,7 +33,13 @@ export function idleBusy(): BusyState {
  * ClivneDesk v5 Blurry Edge-Wave + Creamy Floating Capsule HUD.
  * Replaces generic AI progress boxes with silky atmospheric edge blur and a borderless floating pill dock.
  */
-export function PixelLoader({ state }: { state: BusyState }) {
+export function PixelLoader({
+  state,
+  onMinimize,
+}: {
+  state: BusyState;
+  onMinimize?: () => void;
+}) {
   if (!state.active) return null;
 
   const pct = state.indeterminate ? null : Math.min(100, Math.max(0, state.percent));
@@ -67,6 +73,17 @@ export function PixelLoader({ state }: { state: BusyState }) {
         <div className="clivne-dock-pct mono">
           {pct != null ? `${pct.toFixed(0)}%` : "Live"}
         </div>
+
+        {onMinimize && (
+          <button
+            type="button"
+            className="clivne-dock-min"
+            onClick={onMinimize}
+            title="Minimize to top-bar activity ring"
+          >
+            Hide
+          </button>
+        )}
       </div>
     </div>
   );

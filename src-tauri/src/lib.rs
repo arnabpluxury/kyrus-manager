@@ -6,6 +6,8 @@ mod cleanup;
 mod control;
 mod firewall;
 mod gpu;
+mod hardware;
+mod jobs;
 mod mft;
 mod models;
 mod network;
@@ -85,7 +87,17 @@ async fn list_drives() -> Result<Vec<DriveInfo>, String> {
 #[tauri::command]
 async fn scan_storage(app: AppHandle, options: ScanOptions) -> Result<StorageScanResult, String> {
     let emitter = ProgressEmitter::new(app, "storage");
-    blocking_res(move || storage::scan_storage_with_progress(options, Some(&emitter))).await
+    let root_label = options.root.clone();
+    blocking_res(move || {
+        let job = jobs::JobHandle::start("storage", "Deep storage scan", &root_label, 0, false, false);
+        let res = storage::scan_storage_with_progress(options, Some(&emitter));
+        match &res {
+            Ok(r) => job.finish("completed", &format!("{} items · {} ms", r.entries.len(), r.elapsed_ms), r.total_scanned_bytes),
+            Err(e) => job.finish("failed", e, 0),
+        }
+        res
+    })
+    .await
 }
 
 #[tauri::command]
@@ -163,7 +175,7 @@ async fn build_treemap(
 async fn delete_paths(app: AppHandle, paths: Vec<String>) -> DeleteResult {
     let emitter = ProgressEmitter::new(app, "delete");
     tauri::async_runtime::spawn_blocking(move || {
-        storage::delete_paths_with_progress(paths, Some(&emitter))
+        jobs::delete_paths_managed(paths, Some(&emitter))
     })
     .await
     .unwrap_or(DeleteResult {
@@ -227,11 +239,55 @@ async fn uninstall_app(
 
 #[tauri::command]
 async fn uninstall_apps(
+    app: AppHandle,
     ids: Vec<String>,
     prefer_quiet: bool,
     auto_advance: bool,
 ) -> Result<Vec<UninstallResult>, String> {
-    blocking(move || apps::uninstall_many(ids, prefer_quiet, auto_advance)).await
+    let emitter = ProgressEmitter::new(app, "uninstall");
+    blocking(move || jobs::uninstall_apps_managed(ids, prefer_quiet, auto_advance, Some(&emitter)))
+        .await
+}
+
+#[tauri::command]
+async fn get_hardware_suite(force: Option<bool>) -> Result<hardware::HardwareSuite, String> {
+    let f = force.unwrap_or(false);
+    blocking_res(move || hardware::hardware_suite(f)).await
+}
+
+#[tauri::command]
+async fn get_sensors_snapshot() -> Result<hardware::SensorSnapshot, String> {
+    blocking(hardware::sensors_snapshot).await
+}
+
+#[tauri::command]
+async fn list_jobs() -> Result<Vec<jobs::JobInfo>, String> {
+    blocking(jobs::list_jobs).await
+}
+
+#[tauri::command]
+async fn pause_job(id: String) -> Result<String, String> {
+    blocking_res(move || jobs::pause_job(&id)).await
+}
+
+#[tauri::command]
+async fn resume_job(id: String) -> Result<String, String> {
+    blocking_res(move || jobs::resume_job(&id)).await
+}
+
+#[tauri::command]
+async fn cancel_job(id: String) -> Result<String, String> {
+    blocking_res(move || jobs::cancel_job(&id)).await
+}
+
+#[tauri::command]
+async fn revert_job(id: String) -> Result<String, String> {
+    blocking_res(move || jobs::revert_job(&id)).await
+}
+
+#[tauri::command]
+async fn dismiss_job(id: String) -> Result<(), String> {
+    blocking_res(move || jobs::dismiss_job(&id)).await
 }
 
 #[tauri::command]
@@ -489,7 +545,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            // Start real-time telemetry engine + parallel startup pre-warmer immediately.
+            // Start real-time telemetry engine, background job hub + parallel startup pre-warmer.
+            jobs::init_app_handle(app.handle().clone());
             performance::start_telemetry_engine(app.handle().clone());
             cache::prewarm_background();
             Ok(())
@@ -514,6 +571,14 @@ pub fn run() {
             list_apps,
             uninstall_app,
             uninstall_apps,
+            get_hardware_suite,
+            get_sensors_snapshot,
+            list_jobs,
+            pause_job,
+            resume_job,
+            cancel_job,
+            revert_job,
+            dismiss_job,
             list_services,
             control_service,
             list_startup,

@@ -5,6 +5,7 @@ import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { InstalledApp, SpacePrediction } from "../types";
 import { Button } from "../components/Button";
+import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Field } from "../components/Field";
@@ -126,6 +127,13 @@ export default function AppsView({ notify }: Props) {
           Uninstall selected
         </Button>
       </ViewHead>
+
+      {selected.size > 0 && (
+        <Callout tone="info" title={`${selected.size} application(s) queued for uninstall`}>
+          Uninstallers run with live PID tracking so they never hang the UI. Switch screens freely and Pause, Resume,
+          or Stop active uninstalls from the top-bar Activity Ring.
+        </Callout>
+      )}
 
       <div className="split">
         <Panel title="Installed software" extra={<Chip>{filtered.length} apps</Chip>}>

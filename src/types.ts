@@ -349,8 +349,140 @@ export type UpdateInfo = {
   assetSize?: number | null;
 };
 
+export type CpuZSpec = {
+  name: string;
+  vendor: string;
+  caption: string;
+  socket: string;
+  architecture: string;
+  physicalCores: number;
+  logicalThreads: number;
+  baseClockMhz: number;
+  currentClockMhz: number;
+  l2CacheKb: number;
+  l3CacheKb: number;
+  voltageV?: number | null;
+  virtualization: boolean;
+  instructions: string[];
+};
+
+export type MainboardSpec = {
+  manufacturer: string;
+  product: string;
+  version: string;
+  serial: string;
+  biosVendor: string;
+  biosVersion: string;
+  biosDate: string;
+  smbiosVersion: string;
+};
+
+export type RamStick = {
+  slot: string;
+  bank: string;
+  manufacturer: string;
+  partNumber: string;
+  capacityBytes: number;
+  speedMhz: number;
+  configuredMhz: number;
+  memoryType: string;
+  formFactor: string;
+  voltageMv?: number | null;
+};
+
+export type DiskHealthInfo = {
+  model: string;
+  serial: string;
+  firmware: string;
+  busType: string;
+  mediaType: string;
+  sizeBytes: number;
+  healthStatus: string;
+  operationalStatus: string;
+  temperatureC?: number | null;
+  temperatureMaxC?: number | null;
+  wearPercent?: number | null;
+  powerOnHours?: number | null;
+  readErrors?: number | null;
+  writeErrors?: number | null;
+};
+
+export type SoundDeviceSpec = {
+  name: string;
+  manufacturer: string;
+  status: string;
+};
+
+export type DisplaySpec = {
+  name: string;
+  vendor: string;
+  videoProcessor: string;
+  vramBytes?: number | null;
+  resolution: string;
+  refreshHz?: number | null;
+  driverVersion: string;
+  driverDate: string;
+  status: string;
+  pnpId: string;
+};
+
+export type HardwareSuite = {
+  cpu: CpuZSpec;
+  mainboard: MainboardSpec;
+  ramSticks: RamStick[];
+  totalRamBytes: number;
+  ramSlotsTotal: number;
+  disks: DiskHealthInfo[];
+  displays: DisplaySpec[];
+  soundDevices: SoundDeviceSpec[];
+  directxVersion: string;
+  osCaption: string;
+  osBuild: string;
+  pagefileMb: number;
+};
+
+export type SensorReading = {
+  id: string;
+  group: string;
+  name: string;
+  kind: string;
+  unit: string;
+  current: number;
+  min: number;
+  max: number;
+  warnAbove?: number | null;
+  critAbove?: number | null;
+};
+
+export type SensorSnapshot = {
+  readings: SensorReading[];
+  sources: string[];
+  note: string;
+};
+
+export type JobInfo = {
+  id: string;
+  kind: string;
+  status: "running" | "paused" | "completed" | "cancelled" | "failed" | "reverted" | string;
+  title: string;
+  detail: string;
+  percent: number;
+  indeterminate: boolean;
+  current: number;
+  total: number;
+  bytes: number;
+  canPause: boolean;
+  canCancel: boolean;
+  canRevert: boolean;
+  startedAt: number;
+  elapsedMs: number;
+};
+
 export type ViewId =
   | "overview"
+  | "hardware"
+  | "sensors"
+  | "dxdiag"
   | "storage"
   | "cleanup"
   | "treemap"

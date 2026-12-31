@@ -5,6 +5,7 @@ import { useBusy } from "../lib/busy";
 import { formatBytes } from "../lib/format";
 import type { SpacePrediction, TempCandidate } from "../types";
 import { Button } from "../components/Button";
+import { Callout } from "../components/Callout";
 import { Chip } from "../components/Chip";
 import { useConfirm } from "../components/ConfirmModal";
 import { Panel } from "../components/Panel";
@@ -71,14 +72,14 @@ export default function CleanupView({ notify }: Props) {
     if (!paths.length) return;
     const ok = await ask({
       title: "Delete temp files",
-      message: `Delete ${paths.length} temp/junk item(s)? This cannot be undone.`,
+      message: `Clean ${paths.length} temp/junk item(s)? Same-volume deletions stay reversible via the top-bar Activity Ring until dismissed.`,
       confirmLabel: "Delete",
     });
     if (!ok) return;
     busy.begin("delete", `Removing ${paths.length} temp item(s)`);
     try {
       const result = await api.deletePaths(paths);
-      notify(`Cleanup freed ${formatBytes(result.freedBytes)}`);
+      notify(`Cleanup freed ${formatBytes(result.freedBytes)} · Undo available in Activity Ring`);
       await load();
     } catch (e) {
       notify(String(e));
@@ -113,6 +114,13 @@ export default function CleanupView({ notify }: Props) {
           Delete selected
         </Button>
       </ViewHead>
+
+      {!safeOnly && (
+        <Callout tone="warn" title="Review targets enabled">
+          Showing non-standard caches alongside safe temp folders. Inspect paths carefully before deleting; same-volume
+          deletions can be reverted from the top-bar Activity Ring.
+        </Callout>
+      )}
 
       <div className="grid-cards">
         <StatCard label="Candidates" value={visible.length} />

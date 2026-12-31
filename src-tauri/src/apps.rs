@@ -669,15 +669,21 @@ fn parse_command_line(cmd: &str) -> (String, Vec<String>) {
 }
 
 fn spawn_uninstaller(command: &str) -> Result<(), String> {
+    spawn_uninstaller_tracked(command).map(|_| ())
+}
+
+pub(crate) fn spawn_uninstaller_tracked(command: &str) -> Result<std::process::Child, String> {
     let (exe, args) = parse_command_line(command);
-    Command::new(&exe)
-        .args(&args)
+    let mut cmd = Command::new(&exe);
+    cmd.args(&args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .stderr(Stdio::null());
+    cmd.spawn().map_err(|e| e.to_string())
+}
+
+pub(crate) fn spawn_auto_advance_once() {
+    thread::spawn(auto_click_uninstaller_buttons);
 }
 
 #[cfg(windows)]
@@ -781,6 +787,7 @@ pub fn uninstall_app(id: &str, prefer_quiet: bool, auto_advance: bool) -> Uninst
     }
 }
 
+#[allow(dead_code)]
 pub fn uninstall_many(
     ids: Vec<String>,
     prefer_quiet: bool,
