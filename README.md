@@ -13,7 +13,7 @@
   <a href="https://github.com/arnabpluxury/kyrus-manager/stargazers"><img src="https://img.shields.io/github/stars/arnabpluxury/kyrus-manager?style=flat-square&label=Stars&color=176c5b" alt="GitHub Stars" /></a>
   <a href="https://github.com/arnabpluxury/kyrus-manager/releases/latest"><img src="https://img.shields.io/github/v/release/arnabpluxury/kyrus-manager?style=flat-square&label=Latest&color=176c5b" alt="Latest Release" /></a>
   <a href="https://github.com/arnabpluxury/kyrus-manager/releases"><img src="https://img.shields.io/github/downloads/arnabpluxury/kyrus-manager/total?style=flat-square&label=Downloads&color=2b6cb0" alt="Total Downloads" /></a>
-  <a href="https://github.com/arnabpluxury/kyrus-manager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/arnabpluxury/kyrus-manager/ci.yml?branch=main&style=flat-square&label=Windows%20CI" alt="Windows CI" /></a>
+  <img src="https://img.shields.io/badge/Engine-Rust%20%C2%B7%20Tauri%202%20%C2%B7%20wgpu%2025-176c5b?style=flat-square" alt="Rust Tauri wgpu Engine" />
   <img src="https://img.shields.io/badge/Installer-3.7%20MB%20NSIS%20%7C%205.2%20MB%20MSI-1f2937?style=flat-square" alt="Installer Size" />
   <img src="https://img.shields.io/badge/Telemetry-Zero%20%2F%20100%25%20Local-176c5b?style=flat-square" alt="Zero Telemetry" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-b48736?style=flat-square" alt="Windows 10/11 x64" />
@@ -146,7 +146,7 @@ Download the latest signed-free open-source Windows x64 installer directly from 
 | **`Kyrus Manager_*_x64-setup.exe`** | ~3.7 MB | Fast NSIS wizard install for personal Windows 10/11 PCs |
 | **`Kyrus Manager_*_x64_en-US.msi`** | ~5.2 MB | Standard Windows Installer package / enterprise deployment |
 
-> **Note on Windows SmartScreen:** Because Kyrus Manager is an independent open-source project without a paid EV code-signing certificate yet, Windows SmartScreen may show *"Windows protected your PC"* on first launch. You can verify the SHA-256 hash on the Release page, inspect our [Windows CI build](https://github.com/arnabpluxury/kyrus-manager/actions/workflows/ci.yml), or compile directly from source in under 5 minutes below.
+> **Note on Windows SmartScreen:** Because Kyrus Manager is an independent open-source project without a paid EV code-signing certificate yet, Windows SmartScreen may show *"Windows protected your PC"* on first launch. You can verify the published SHA-256 checksums on the [Release page](https://github.com/arnabpluxury/kyrus-manager/releases/latest), review our [Security Audit Guide](SECURITY.md), or compile directly from source in under 5 minutes below.
 
 ---
 
